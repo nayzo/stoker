@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from tandem import budget, paths
+from tandem import budget, fileio, paths
 from tandem import config as config_module
 from tandem.config import Config
 from tandem.prompts import preamble
@@ -116,6 +116,7 @@ def new_run_dir(title: str = "") -> Path:
     paths.runs_dir().mkdir(mode=0o700, parents=True, exist_ok=True)
     run_dir = paths.runs_dir() / f"{stamp}-{os.getpid()}-{secrets.token_hex(3)}"
     run_dir.mkdir(mode=0o700)
+    fileio.sync_folder(paths.runs_dir())  # a reservation whose run folder is gone after a crash would be dropped
     return run_dir
 
 
@@ -425,7 +426,9 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                 meta["assumed_tokens"] = req.max_tokens
                 meta["assumed_cost"] = budget.worst_case_cost(req.max_tokens, req.choice.info)
                 log("usage not reported by the runner: the profile's max_tokens is counted for today")
-            (run_dir / "meta.json").write_text(clean(json.dumps(meta, indent=2, ensure_ascii=False)))
+            # Synced before the reservation goes: a machine crash must not leave an empty record, counted nowhere.
+            fileio.atomic_write(run_dir / "meta.json", clean(json.dumps(meta, indent=2, ensure_ascii=False)),
+                                durable=True)
             recorded = True
         except OSError as exc:
             status = "error"

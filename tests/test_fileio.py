@@ -79,3 +79,12 @@ def test_two_settings_transactions_lose_nothing(tmp_path, monkeypatch):
     for t in threads:
         t.join()
     assert len(json.loads((tmp_path / "settings.json").read_text())) == 8
+
+
+def test_a_durable_write_syncs_the_folders_that_lead_to_it(tmp_path, monkeypatch):
+    # The file alone is not enough: after a power cut its name could be missing from a folder that was never synced.
+    synced, real = [], os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(os.fstat(fd).st_ino), real(fd))[1])
+    path = tmp_path / "runs" / "r1" / "meta.json"
+    fileio.atomic_write(path, "{}", durable=True)
+    assert synced == [path.stat().st_ino, path.parent.stat().st_ino, path.parent.parent.stat().st_ino]

@@ -288,3 +288,23 @@ def test_a_reservation_counts_on_its_run_folder_day():
 def test_worst_case_uses_the_highest_known_price():
     info = ModelInfo("m", "pro", (1,), 1.0, 2.0, True, 1000, None, 0.5, 6.0)
     assert budget.worst_case_cost(1_000_000, info) == pytest.approx(6.0)
+
+
+def test_a_reservation_survives_a_machine_crash(monkeypatch):
+    # An empty entry after a crash is dropped as unreadable: the run's worst case would vanish from the budget.
+    synced = set()
+    real = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.add(os.fstat(fd).st_ino), real(fd))[1])
+    reserve(os.getpid(), 1000, 0.5)
+    assert (paths.current_dir() / f"{os.getpid()}.json").stat().st_ino in synced
+
+
+@pytest.mark.parametrize("text", ['{"pid": null}', "[]", "{", '{"pid": "x"}', '{"pid": %d, "reserved_tokens": "x"}',
+                                  '{"pid": %d, "reserved_cost": []}', '{"pid": %d, "run_dir": 5}'])
+def test_a_damaged_reservation_is_dropped(text):
+    text = text.replace("%d", str(os.getpid()))
+    paths.current_dir().mkdir(parents=True)
+    entry = paths.current_dir() / "1.json"
+    entry.write_text(text)
+    assert budget.running(reconcile=False) == [] and entry.exists()
+    assert budget.running() == [] and not entry.exists()

@@ -394,16 +394,17 @@ def test_a_record_that_cannot_be_written_keeps_the_reservation(setup, monkeypatc
     """Spend must never vanish: without meta.json the reservation stays, and counts once the process is gone."""
     repo, brief = setup
     _bounded_review(monkeypatch)
-    real = Path.write_text
+    from tandem import fileio
+    real = fileio.atomic_write
 
-    def full_disk(self, *args, **kwargs):
-        if self.name == "meta.json":
+    def full_disk(path, text, **options):
+        if path.name == "meta.json":
             raise OSError(28, "No space left on device")
-        return real(self, *args, **kwargs)
+        real(path, text, **options)
 
-    monkeypatch.setattr(Path, "write_text", full_disk)
+    monkeypatch.setattr(fileio, "atomic_write", full_disk)
     assert cli.main(["delegate", "--mode", "review", "--dir", str(repo), "--brief-file", str(brief)]) == 1
-    monkeypatch.setattr(Path, "write_text", real)
+    monkeypatch.setattr(fileio, "atomic_write", real)
     assert [entry["reserved_tokens"] for entry in budget.running(reconcile=False)] == [1000]
     assert _spent_once_gone(monkeypatch) == 1000
 

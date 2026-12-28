@@ -24,5 +24,7 @@
   line pointed at its current version, and `tandem uninstall` restores what was there. tandem never changes Claude's
   permissions.
 - **Hooks of the plugin:** at session start, the status line path refresh above, adding `-P` to tandem commands older
-  versions installed, and a one-line notice to you on the economy mode state; on each prompt, one line added to
-  Claude's context when economy mode is on, nothing otherwise.
+  versions installed, a short notice to you on the delegation and economy modes, and, in `proactive` mode (the
+  default), a standing instruction added to Claude's context: delegate on its own when a task is worth it.
+  `tandem config set delegation.mode on-demand` (or `off`) removes that instruction. On each prompt, one line added
+  to Claude's context when economy mode is on and delegation is not off, nothing otherwise.

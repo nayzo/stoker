@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,25 @@ def test_ok_run_records_everything(fake, tmp_path, monkeypatch):
     brief = (run_dir / "brief.md").read_text()
     assert "Use pytest." in brief and "Check a.py" in brief
     assert sent["argv"][sent["argv"].index("--file") + 1] == str(run_dir / "brief.md")
+
+
+def test_a_new_run_folder_survives_a_machine_crash(monkeypatch):
+    # Without its folder, the reservation of a run cut short is dropped, and its spend with it.
+    synced, real = [], os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(os.fstat(fd).st_ino), real(fd))[1])
+    run_dir = runner.new_run_dir()
+    assert run_dir.parent.stat().st_ino in synced
+
+
+def test_final_record_survives_a_machine_crash(fake, tmp_path, monkeypatch):
+    # Without a sync, a crash just after the run leaves an empty meta.json: its spend would be counted nowhere.
+    monkeypatch.setenv("FAKE_OPENCODE", "ok")
+    synced = set()
+    real = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.add(os.fstat(fd).st_ino), real(fd))[1])
+    run_dir = runner.new_run_dir("t")
+    runner.run(request(tmp_path), run_dir)
+    assert (run_dir / "meta.json").stat().st_ino in synced
 
 
 def test_session_and_attachments_passed(fake, tmp_path, monkeypatch):

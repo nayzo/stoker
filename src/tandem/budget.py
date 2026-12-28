@@ -122,9 +122,7 @@ def admission_lock():
 def reserve(pid: int, tokens: int | None, cost: float | None, meta: dict | None = None) -> None:
     paths.current_dir().mkdir(parents=True, exist_ok=True)
     payload = {**(meta or {}), "pid": pid, "reserved_tokens": tokens or 0, "reserved_cost": cost or 0.0}
-    tmp = paths.current_dir() / f".{pid}.tmp"  # never read half-written: running() only globs *.json
-    tmp.write_text(json.dumps(payload))
-    tmp.replace(_entry(pid))
+    fileio.atomic_write(_entry(pid), json.dumps(payload), durable=True)  # never read half-written, nor left empty by a crash
 
 
 def release(pid: int) -> None:
@@ -155,7 +153,7 @@ def _reconcile(entry: dict) -> bool:
                  "assumed_tokens": int(entry.get("reserved_tokens") or 0),
                  "assumed_cost": float(entry.get("reserved_cost") or 0.0)})
     try:
-        fileio.atomic_write(Path(run_dir) / "meta.json", json.dumps(meta, indent=2))
+        fileio.atomic_write(Path(run_dir) / "meta.json", json.dumps(meta, indent=2), durable=True)
     except OSError:
         return False
     return True
@@ -172,7 +170,8 @@ def running(reconcile: bool = True) -> list[dict]:
         try:
             data = json.loads(path.read_text())
             pid = int(data["pid"])
-        except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError):
+            int(data.get("reserved_tokens", 0)), float(data.get("reserved_cost", 0.0)), Path(data.get("run_dir") or "")
+        except (FileNotFoundError, KeyError, TypeError, ValueError):
             if reconcile:
                 path.unlink(missing_ok=True)
             continue

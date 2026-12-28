@@ -2,6 +2,13 @@
 
 Release notes with details: https://github.com/nayzo/tandem/releases
 
+## Unreleased
+
+- A delegation's final record and its budget reservation are synced to disk, with the folders that hold them: a machine
+  crash no longer leaves them empty or missing, with the run's spend counted nowhere.
+- A damaged reservation file is dropped instead of stopping every command.
+- Docs: the privacy page describes the instruction the session-start hook adds in proactive mode.
+
 ## 0.5.2
 
 More reliable usage accounting and configuration updates.

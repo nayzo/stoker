@@ -10,9 +10,20 @@ import threading
 from pathlib import Path
 
 
-def atomic_write(path: Path, text: str) -> None:
+def sync_folder(folder: Path) -> None:
+    """Best effort: some file systems refuse to sync a folder."""
+    with contextlib.suppress(OSError):
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def atomic_write(path: Path, text: str, durable: bool = False) -> None:
     """Write through a unique temporary file in the same folder, then rename: readers never see half a file, and the
-    file keeps its permissions. A symbolic link (dotfiles) stays a link: its target is written."""
+    file keeps its permissions. A symbolic link (dotfiles) stays a link: its target is written. `durable` also syncs
+    the folder and its parent, maybe new too: after a power cut the file is there under its name."""
     if path.is_symlink():
         path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,6 +40,9 @@ def atomic_write(path: Path, text: str) -> None:
         if mode is not None:
             os.chmod(tmp, mode)
         os.replace(tmp, path)
+        if durable:
+            sync_folder(path.parent)
+            sync_folder(path.parent.parent)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)
