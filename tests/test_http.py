@@ -3,7 +3,7 @@ import urllib.error
 
 import pytest
 
-from tandem import http
+from stoker import http
 
 
 def test_a_key_cut_by_the_error_limit_is_still_masked(monkeypatch):

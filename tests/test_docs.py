@@ -4,8 +4,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tandem import paths
-from tandem.config import load_config
+from stoker import paths
+from stoker.config import load_config
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT = {".py", ".md", ".toml", ".yml", ".yaml", ".txt", ".cfg", ".json", ".svg", ".sh", ""}
@@ -43,7 +43,7 @@ def test_no_em_dash_or_personal_path():
 
 def test_no_private_strings():
     """Private words (company, hosts, model names) come from a local file kept outside the repository."""
-    denylist = os.environ.get("TANDEM_DENYLIST_FILE")
+    denylist = os.environ.get("STOKER_DENYLIST_FILE")
     if not denylist or not Path(denylist).is_file():
         return
     words = [w.strip().lower() for w in Path(denylist).read_text().splitlines() if w.strip() and not w.startswith("#")]

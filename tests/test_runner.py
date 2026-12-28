@@ -1,12 +1,13 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
 
-from tandem import runner
-from tandem.catalog import ModelInfo
-from tandem.config import load_config
-from tandem.selection import Choice
+from stoker import runner
+from stoker.catalog import ModelInfo
+from stoker.config import load_config
+from stoker.selection import Choice
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 FAKES = Path(__file__).parent / "fakes"
@@ -42,10 +43,29 @@ def test_ok_run_records_everything(fake, tmp_path, monkeypatch):
     assert "read: /repo/a.py" in live and "delegate finished: ok" in live
     sent = json.loads(fake.read_text())
     assert sent["disable"] == "1"
-    assert sent["argv"][:4] == ["run", "--agent", "tandem-review", "--model"]
+    assert sent["argv"][:4] == ["run", "--agent", "stoker-review", "--model"]
     brief = (run_dir / "brief.md").read_text()
     assert "Use pytest." in brief and "Check a.py" in brief
     assert sent["argv"][sent["argv"].index("--file") + 1] == str(run_dir / "brief.md")
+
+
+def test_a_new_run_folder_survives_a_machine_crash(monkeypatch):
+    # Without its folder, the reservation of a run cut short is dropped, and its spend with it.
+    synced, real = [], os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(os.fstat(fd).st_ino), real(fd))[1])
+    run_dir = runner.new_run_dir()
+    assert run_dir.parent.stat().st_ino in synced
+
+
+def test_final_record_survives_a_machine_crash(fake, tmp_path, monkeypatch):
+    # Without a sync, a crash just after the run leaves an empty meta.json: its spend would be counted nowhere.
+    monkeypatch.setenv("FAKE_OPENCODE", "ok")
+    synced = set()
+    real = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.add(os.fstat(fd).st_ino), real(fd))[1])
+    run_dir = runner.new_run_dir("t")
+    runner.run(request(tmp_path), run_dir)
+    assert (run_dir / "meta.json").stat().st_ino in synced
 
 
 def test_session_and_attachments_passed(fake, tmp_path, monkeypatch):
@@ -81,13 +101,13 @@ def test_token_cap_stops_run(fake, tmp_path, monkeypatch):
 
 
 def test_key_never_written_even_if_opencode_prints_it(fake, tmp_path, monkeypatch, capsys):
-    from tandem import paths
+    from stoker import paths
     secret = "sk-sentinel-runner-9999"
-    monkeypatch.setenv("TANDEM_TEST_KEY", secret)
+    monkeypatch.setenv("STOKER_TEST_KEY", secret)
     monkeypatch.setenv("FAKE_OPENCODE", "leak")
     cfg = paths.config_dir() / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "TANDEM_TEST_KEY"\n')
+    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "STOKER_TEST_KEY"\n')
     run_dir = runner.new_run_dir("t")
     runner.run(request(tmp_path, config=load_config(None)), run_dir)
     for path in run_dir.iterdir():
@@ -97,13 +117,13 @@ def test_key_never_written_even_if_opencode_prints_it(fake, tmp_path, monkeypatc
 
 
 def test_no_part_of_the_key_survives_the_cuts_of_the_live_log(fake, tmp_path, monkeypatch, capsys):
-    from tandem import paths
+    from stoker import paths
     secret = "sk-sentinel-cut-" + "0123456789abcdef" * 3
-    monkeypatch.setenv("TANDEM_TEST_KEY", secret)
+    monkeypatch.setenv("STOKER_TEST_KEY", secret)
     monkeypatch.setenv("FAKE_OPENCODE", "leak-cut")
     cfg = paths.config_dir() / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "TANDEM_TEST_KEY"\n')
+    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "STOKER_TEST_KEY"\n')
     run_dir = runner.new_run_dir("t")
     runner.run(request(tmp_path, config=load_config(None)), run_dir)
     prefix = secret[:14]
@@ -113,13 +133,13 @@ def test_no_part_of_the_key_survives_the_cuts_of_the_live_log(fake, tmp_path, mo
 
 
 def test_a_key_escaped_in_the_json_is_masked_once_decoded(fake, tmp_path, monkeypatch, capsys):
-    from tandem import paths
+    from stoker import paths
     secret = "sk-sentinel-escaped-4242"
-    monkeypatch.setenv("TANDEM_TEST_KEY", secret)
+    monkeypatch.setenv("STOKER_TEST_KEY", secret)
     monkeypatch.setenv("FAKE_OPENCODE", "leak-escaped")
     cfg = paths.config_dir() / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "TANDEM_TEST_KEY"\n')
+    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "STOKER_TEST_KEY"\n')
     run_dir = runner.new_run_dir("t")
     runner.run(request(tmp_path, config=load_config(None)), run_dir)
     for path in run_dir.iterdir():
@@ -145,25 +165,25 @@ def test_review_runs_with_read_only_git_env(fake, tmp_path, monkeypatch):
 
 def test_codex_on_subscription_never_gets_the_api_key(tmp_path, monkeypatch):
     import dataclasses
-    from tandem import config as cfg_mod
+    from stoker import config as cfg_mod
     cfg = load_config(None)
-    cfg = dataclasses.replace(cfg, provider=dataclasses.replace(cfg.provider, key_env="TANDEM_T_API"),
+    cfg = dataclasses.replace(cfg, provider=dataclasses.replace(cfg.provider, key_env="STOKER_T_API"),
                               codex=dataclasses.replace(cfg.codex, auth="chatgpt"))
-    monkeypatch.setenv("TANDEM_T_API", "k")
-    monkeypatch.setattr(cfg_mod, "ENV_FILE_NAMES", {"TANDEM_T_API"})
-    assert "TANDEM_T_API" not in runner.runner_env(request(tmp_path, config=cfg, runner="codex"))
-    assert "TANDEM_T_API" in runner.runner_env(request(tmp_path, config=cfg, runner="opencode"))
+    monkeypatch.setenv("STOKER_T_API", "k")
+    monkeypatch.setattr(cfg_mod, "ENV_FILE_NAMES", {"STOKER_T_API"})
+    assert "STOKER_T_API" not in runner.runner_env(request(tmp_path, config=cfg, runner="codex"))
+    assert "STOKER_T_API" in runner.runner_env(request(tmp_path, config=cfg, runner="opencode"))
 
 
 def test_codex_on_subscription_never_gets_a_key_exported_by_the_shell(tmp_path, monkeypatch):
     import dataclasses
-    from tandem import config as cfg_mod
+    from stoker import config as cfg_mod
     cfg = load_config(None)
-    cfg = dataclasses.replace(cfg, provider=dataclasses.replace(cfg.provider, key_env="TANDEM_T_API"),
+    cfg = dataclasses.replace(cfg, provider=dataclasses.replace(cfg.provider, key_env="STOKER_T_API"),
                               codex=dataclasses.replace(cfg.codex, auth="chatgpt"))
-    monkeypatch.setenv("TANDEM_T_API", "k")
+    monkeypatch.setenv("STOKER_T_API", "k")
     monkeypatch.setattr(cfg_mod, "ENV_FILE_NAMES", set())
-    assert "TANDEM_T_API" not in runner.runner_env(request(tmp_path, config=cfg, runner="codex"))
+    assert "STOKER_T_API" not in runner.runner_env(request(tmp_path, config=cfg, runner="codex"))
 
 
 def test_invalid_utf8_on_stderr_never_stops_the_drain(fake, tmp_path, monkeypatch):
@@ -178,11 +198,11 @@ def test_a_line_that_is_not_json_is_never_written_raw(fake, tmp_path, monkeypatc
     """A truncated line may hold an escaped key that no filter recognises: only a fixed marker is kept."""
     secret = "sk-test-sentinel-trunc-0123456789"
     monkeypatch.setenv("FAKE_OPENCODE", "leak-truncated")
-    monkeypatch.setenv("TANDEM_TEST_KEY", secret)
-    from tandem import paths
+    monkeypatch.setenv("STOKER_TEST_KEY", secret)
+    from stoker import paths
     cfg = paths.config_dir() / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "TANDEM_TEST_KEY"\n')
+    cfg.write_text('[provider]\nbase_url = "https://gateway.example.test"\nkey_env = "STOKER_TEST_KEY"\n')
     run_dir = runner.new_run_dir("t")
     runner.run(request(tmp_path, config=load_config(None)), run_dir)
     events = (run_dir / "events.jsonl").read_text()
@@ -261,7 +281,7 @@ def test_completed_zero_usage_is_measured(fake, tmp_path, monkeypatch):
 
 
 def test_cache_write_is_counted_in_run_and_budget(fake, tmp_path, monkeypatch):
-    from tandem import budget
+    from stoker import budget
     events = [{"type": "step_start"}, {"type": "step_finish", "part": {"tokens": {
         "total": 180, "input": 100, "output": 20, "reasoning": 10, "cache": {"read": 20, "write": 30}}}},
         {"type": "text", "part": {"text": "answer"}}]
@@ -284,7 +304,7 @@ def test_cache_writes_trigger_token_cap(fake, tmp_path, monkeypatch):
 
 
 def test_invalid_step_after_measured_step_counts_both(fake, tmp_path, monkeypatch):
-    from tandem import budget
+    from stoker import budget
     events = [{"type": "step_start"}, {"type": "step_finish", "part": {"tokens": {"input": 10, "output": 0}}},
               {"type": "step_start"}, {"type": "step_finish", "part": {"tokens": {}}},
               {"type": "text", "part": {"text": "answer"}}]

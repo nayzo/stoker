@@ -13,7 +13,7 @@ def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("usage: python scripts/smoke_wheel.py dist/package.whl")
     wheel = Path(sys.argv[1]).resolve(strict=True)
-    with tempfile.TemporaryDirectory(prefix="tandem-wheel-") as folder:
+    with tempfile.TemporaryDirectory(prefix="stoker-wheel-") as folder:
         root = Path(folder)
         home = root / "home"
         home.mkdir()
@@ -30,17 +30,17 @@ def main() -> None:
 
         run([sys.executable, "-m", "venv", str(root / "venv")])
         python = root / "venv" / "bin" / "python"
-        cli = root / "venv" / "bin" / "tandem"
+        cli = root / "venv" / "bin" / "stoker"
         run([str(python), "-m", "pip", "install", "--no-deps", str(wheel)])
         resource_check = "\n".join([
             "from importlib.resources import files",
-            "root = files('tandem')",
-            "for path in ('defaults.toml', 'guard.py', 'assets/skills/tandem/SKILL.md'):",
+            "root = files('stoker')",
+            "for path in ('defaults.toml', 'guard.py', 'assets/skills/stoker/SKILL.md'):",
             "    assert root.joinpath(path).is_file(), path",
         ])
         run([str(python), "-I", "-c", resource_check])
         version = run([str(cli), "--version"])
-        if not version.stdout.startswith("tandem "):
+        if not version.stdout.startswith("stoker "):
             raise RuntimeError("unexpected version output")
         run([str(cli), "config", "show"])
         doctor = run([str(cli), "doctor"], allowed=(0, 1))

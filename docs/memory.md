@@ -1,7 +1,7 @@
 # Shared memory
 
 Claude Code keeps a memory per project: an index, `MEMORY.md`, loaded in every session, and one note per fact.
-tandem shares it one way. The delegate reads it; only Claude writes it.
+stoker shares it one way. The delegate reads it; only Claude writes it.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
 
 ## Auditing it
 
-`tandem memory audit`, run in a project, checks its memory without any model (`tandem doctor` runs the quick part):
+`stoker memory audit`, run in a project, checks its memory without any model (`stoker doctor` runs the quick part):
 
 - an index too long or too heavy (Claude Code loads only its start, and it travels with every delegation);
 - notes it names that are gone, notes it no longer names, broken `[[links]]`;
@@ -32,6 +32,6 @@ flowchart LR
 
 Limits are in `[memory]` (see [configuration.md](configuration.md)).
 
-`/tandem:memory` goes further: a delegate reads every note and proposes merges, contradictions to settle, stale facts
+`/stoker:memory` goes further: a delegate reads every note and proposes merges, contradictions to settle, stale facts
 and cuts; Claude checks them and applies only what you approve, after a backup. The index stays fast with one short
 line per note saying when to read it; a few headings by topic help, sub-folders do not.

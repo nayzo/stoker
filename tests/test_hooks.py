@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from tandem import config, eco, hooks
+from stoker import config, eco, hooks
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def test_bad_payload_falls_back_to_user_config(monkeypatch, capsys):
 
 def test_proactive_context_names_the_limits():
     text = hooks.PROACTIVE_CONTEXT
-    for word in ("decisions", "production", "secrets", "without tandem", "cross-review", "explicit"):
+    for word in ("decisions", "production", "secrets", "without stoker", "cross-review", "explicit"):
         assert word in text
     assert len(text.splitlines()) <= 10
 

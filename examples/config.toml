@@ -1,11 +1,11 @@
-# Example ~/.config/tandem/config.toml for a company LiteLLM gateway. Every key: docs/configuration.md.
+# Example ~/.config/stoker/config.toml for a company LiteLLM gateway. Every key: docs/configuration.md.
 report_language = "en"
 max_parallel = 4
 
 [provider]
 preset = "litellm"
 base_url = "https://llm-gateway.example.com"
-key_env = "LLM_GATEWAY_KEY"          # the key itself goes in the environment or ~/.config/tandem/.env
+key_env = "LLM_GATEWAY_KEY"          # the key itself goes in the environment or ~/.config/stoker/.env
 unreachable_hint = "Is your VPN on?"
 
 [models]

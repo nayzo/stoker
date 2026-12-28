@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from tandem import memory
-from tandem.config import MemorySettings
+from stoker import memory
+from stoker.config import MemorySettings
 
 
 def make(tmp_path, index: str, notes: dict[str, str]) -> Path:
@@ -95,7 +95,7 @@ def test_long_notes_in_lines(tmp_path):
 
 
 def test_audit_command_prints_every_check(tmp_path, monkeypatch, capsys):
-    from tandem import cli
+    from stoker import cli
     import subprocess
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -112,7 +112,7 @@ def test_audit_command_prints_every_check(tmp_path, monkeypatch, capsys):
 
 
 def test_audit_command_without_memory(tmp_path, capsys):
-    from tandem import cli
+    from stoker import cli
     assert cli.main(["memory", "audit", "--dir", str(tmp_path)]) == 0
     assert "no Claude memory" in capsys.readouterr().out
 

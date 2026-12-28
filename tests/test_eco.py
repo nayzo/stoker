@@ -2,8 +2,8 @@ import io
 import json
 import time
 
-from tandem import cli, eco, hooks, paths
-from tandem.config import EcoSettings
+from stoker import cli, eco, hooks, paths
+from stoker.config import EcoSettings
 
 S = EcoSettings()
 
@@ -136,7 +136,7 @@ def _strip(text):
 
 
 def test_running_delegations_show_model_and_effort(monkeypatch):
-    from tandem import budget
+    from stoker import budget
     import os
     monkeypatch.setattr(budget, "_alive", lambda pid: True)
     assert hooks.running_text([]) == "idle"

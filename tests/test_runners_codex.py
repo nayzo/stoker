@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from tandem import runner
-from tandem.catalog import ModelInfo
-from tandem.config import load_config, user_config_file
-from tandem.runners import get
-from tandem.runners.base import Action, Failure, Started, Text, Tokens
-from tandem.selection import Choice
+from stoker import runner
+from stoker.catalog import ModelInfo
+from stoker.config import load_config, user_config_file
+from stoker.runners import get
+from stoker.runners.base import Action, Failure, Started, Text, Tokens
+from stoker.selection import Choice
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 CX = get("codex")
@@ -18,7 +18,7 @@ SENTINEL = "sk-sentinel-codex-0000"
 def config(text=""):
     path = user_config_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('[provider]\npreset = "litellm"\nbase_url = "https://gateway.example.test"\nkey_env = "TANDEM_TEST_KEY"\n'
+    path.write_text('[provider]\npreset = "litellm"\nbase_url = "https://gateway.example.test"\nkey_env = "STOKER_TEST_KEY"\n'
                     + text)
     return load_config(None)
 
@@ -58,13 +58,13 @@ def test_effort_none_omits_reasoning_override(tmp_path):
 
 
 def test_api_auth_sets_provider_overrides_without_key(tmp_path, monkeypatch):
-    monkeypatch.setenv("TANDEM_TEST_KEY", SENTINEL)
+    monkeypatch.setenv("STOKER_TEST_KEY", SENTINEL)
     req = request(tmp_path)
     cmd = CX.command(req, tmp_path)
     overrides = flag_values(cmd, "-c")
-    assert 'model_provider="tandem"' in overrides
-    assert 'model_providers.tandem.base_url="https://gateway.example.test/v1"' in overrides
-    assert 'model_providers.tandem.env_key="TANDEM_TEST_KEY"' in overrides
+    assert 'model_provider="stoker"' in overrides
+    assert 'model_providers.stoker.base_url="https://gateway.example.test/v1"' in overrides
+    assert 'model_providers.stoker.env_key="STOKER_TEST_KEY"' in overrides
     assert not any(SENTINEL in part for part in cmd)
     assert SENTINEL not in json.dumps(CX.env(req, tmp_path))
 

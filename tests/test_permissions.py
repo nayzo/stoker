@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tandem.config import PermissionSettings
-from tandem.permissions import agent_permissions, decide
+from stoker.config import PermissionSettings
+from stoker.permissions import agent_permissions, decide
 
 REVIEW = agent_permissions("review", PermissionSettings())
 WORK = agent_permissions("work", PermissionSettings())
@@ -27,7 +27,7 @@ WORK_CASES = [
     ("bash", "git add b.txt", "allow"), ("bash", "git diff --staged", "allow"), ("bash", "git status --short", "allow"),
     ("bash", "git merge-base main HEAD", "allow"), ("bash", "make qa", "allow"),
     ("bash", "vendor/bin/phpunit tests/Foo", "allow"), ("bash", "docker compose exec php composer test", "allow"),
-    ("bash", "cd /srv/dev/tandem && pytest -q", "allow"),
+    ("bash", "cd /srv/dev/stoker && pytest -q", "allow"),
     ("bash", "git commit -m x", "deny"), ("bash", 'git commit -m "update .env.example"', "deny"),
     ("bash", "git --no-pager commit -m x", "deny"), ("bash", "git --no-pager reset --hard", "deny"),
     ("bash", "git -C . commit -m x", "deny"), ("bash", "env git push", "deny"),
@@ -35,8 +35,8 @@ WORK_CASES = [
     ("bash", "git stash", "deny"), ("bash", "bash -c 'git commit -m z'", "deny"),
     ("bash", "python3 -c 'print(1)'", "deny"), ("bash", "perl -e 1", "deny"), ("bash", "cat .env", "deny"),
     ("bash", "cat config/keys/service.pem", "deny"), ("bash", "gh pr create", "deny"),
-    ("bash", "curl https://example.org", "deny"), ("bash", "tandem delegate --mode review", "deny"),
-    ("bash", "make x && tandem delegate", "deny"), ("bash", "~/.local/bin/tandem eco on", "deny"),
+    ("bash", "curl https://example.org", "deny"), ("bash", "stoker delegate --mode review", "deny"),
+    ("bash", "make x && stoker delegate", "deny"), ("bash", "~/.local/bin/stoker eco on", "deny"),
     ("bash", "opencode run x", "deny"), ("edit", "*", "allow"), ("task", "*", "deny"), ("websearch", "*", "deny"),
     ("jira_create_ticket", "*", "deny"),
 ]

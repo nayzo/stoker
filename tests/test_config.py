@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from tandem import config
-from tandem.config import ConfigError, load_config, project_context
+from stoker import config
+from stoker.config import ConfigError, load_config, project_context
 
 
 def write_user_config(text: str) -> None:
@@ -58,14 +58,14 @@ def test_project_overlay_cannot_add_review_permissions(tmp_path):
     assert any("permissions.review_allow" in w for w in cfg.warnings)
 
 
-def test_repo_tandem_dir_limits_ignored_and_reported(tmp_path):
+def test_repo_stoker_dir_limits_ignored_and_reported(tmp_path):
     repo = git_repo(tmp_path / "shop")
-    (repo / ".tandem").mkdir()
-    (repo / ".tandem/config.toml").write_text('[budget]\ndaily = 999.0\n[profiles.review]\nmodel = "vendor-9-max"\n')
+    (repo / ".stoker").mkdir()
+    (repo / ".stoker/config.toml").write_text('[budget]\ndaily = 999.0\n[profiles.review]\nmodel = "vendor-9-max"\n')
     cfg = load_config(repo)
     assert cfg.daily_budget is None
     assert cfg.profiles["review"].model is None
-    ignored = [w for w in cfg.warnings if ".tandem/config.toml" in w]
+    ignored = [w for w in cfg.warnings if ".stoker/config.toml" in w]
     assert len(ignored) == 2
 
 
@@ -92,19 +92,19 @@ def test_invalid_values_rejected():
 def test_env_file_does_not_override_existing_env(monkeypatch):
     env_file = config.user_config_file().parent / ".env"
     env_file.parent.mkdir(parents=True, exist_ok=True)
-    env_file.write_text('# comment\nTANDEM_TEST_A="from-file"\nTANDEM_TEST_B=from-file\n')
-    monkeypatch.setenv("TANDEM_TEST_A", "from-env")
-    monkeypatch.delenv("TANDEM_TEST_B", raising=False)
+    env_file.write_text('# comment\nSTOKER_TEST_A="from-file"\nSTOKER_TEST_B=from-file\n')
+    monkeypatch.setenv("STOKER_TEST_A", "from-env")
+    monkeypatch.delenv("STOKER_TEST_B", raising=False)
     load_config(None)
-    assert os.environ["TANDEM_TEST_A"] == "from-env"
-    assert os.environ["TANDEM_TEST_B"] == "from-file"
-    monkeypatch.delenv("TANDEM_TEST_B")
+    assert os.environ["STOKER_TEST_A"] == "from-env"
+    assert os.environ["STOKER_TEST_B"] == "from-file"
+    monkeypatch.delenv("STOKER_TEST_B")
 
 
 def test_overlay_replace_marker_replaces_repo_context(tmp_path):
     repo = git_repo(tmp_path / "shop")
-    (repo / ".tandem").mkdir()
-    (repo / ".tandem/context.md").write_text("team context\n")
+    (repo / ".stoker").mkdir()
+    (repo / ".stoker/context.md").write_text("team context\n")
     overlay = config.config_dir_projects() / "shop.md"
     overlay.parent.mkdir(parents=True, exist_ok=True)
     overlay.write_text("<!-- replace -->\nmy context\n")
@@ -128,7 +128,7 @@ def test_project_name_uses_main_checkout_and_mapping(tmp_path):
 
 def test_overlay_allow_without_common_model_allows_none(tmp_path):
     import subprocess
-    from tandem import config as config_mod
+    from stoker import config as config_mod
     repo = tmp_path / "proj"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -217,11 +217,11 @@ def test_permission_lists_must_be_lists():
 def test_env_file_names_are_remembered(monkeypatch):
     env = config.paths.config_dir() / ".env"
     env.parent.mkdir(parents=True, exist_ok=True)
-    env.write_text("TANDEM_T_KEY=a\nTANDEM_T_OTHER=b\n")
-    monkeypatch.delenv("TANDEM_T_KEY", raising=False)
-    monkeypatch.delenv("TANDEM_T_OTHER", raising=False)
+    env.write_text("STOKER_T_KEY=a\nSTOKER_T_OTHER=b\n")
+    monkeypatch.delenv("STOKER_T_KEY", raising=False)
+    monkeypatch.delenv("STOKER_T_OTHER", raising=False)
     config.load_env_file()
-    assert {"TANDEM_T_KEY", "TANDEM_T_OTHER"} <= config.ENV_FILE_NAMES
+    assert {"STOKER_T_KEY", "STOKER_T_OTHER"} <= config.ENV_FILE_NAMES
 
 
 def test_base_url_with_credentials_rejected():

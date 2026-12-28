@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets fixes. Update with `/plugin update tandem` or `uv tool upgrade tandem-delegate`.
+Only the latest release gets fixes. Update with `/plugin update stoker` or `uv tool upgrade stoker`.
 
 ## Reporting a vulnerability
 
@@ -14,6 +14,6 @@ otherwise.
 
 ## Scope
 
-In scope: anything that lets a repository, a delegate or a crafted input make tandem read, send or write what
+In scope: anything that lets a repository, a delegate or a crafted input make stoker read, send or write what
 [docs/security.md](docs/security.md) says it does not, leak the provider key, or run code the user did not choose.
 Out of scope: what docs/security.md lists under "What is not enforced", such as project scripts run in work mode.

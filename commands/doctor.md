@@ -1,5 +1,5 @@
 ---
-description: Check tandem (runners, provider, profiles, memory, install)
+description: Check stoker (runners, provider, profiles, memory, install)
 ---
 
-Run `tandem doctor` and report the problems first, each with its fix, then one line on what works.
+Run `stoker doctor` and report the problems first, each with its fix, then one line on what works.

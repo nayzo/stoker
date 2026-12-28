@@ -1,20 +1,20 @@
 import os
 
-from tandem import __version__, cli
+from stoker import __version__, cli
 
 
 def test_version_flag_prints_version(capsys):
     assert cli.main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == f"tandem {__version__}"
+    assert capsys.readouterr().out.strip() == f"stoker {__version__}"
 
 
 def test_no_command_prints_help_and_returns_2(capsys):
     assert cli.main([]) == 2
-    assert "usage: tandem" in capsys.readouterr().out
+    assert "usage: stoker" in capsys.readouterr().out
 
 
 def test_unexpected_error_is_one_clean_line(monkeypatch, capsys):
-    from tandem import cli
+    from stoker import cli
     import argparse
 
     def boom(args):
@@ -29,14 +29,14 @@ def test_unexpected_error_is_one_clean_line(monkeypatch, capsys):
         return p
 
     monkeypatch.setattr(cli, "build_parser", parser)
-    monkeypatch.delenv("TANDEM_DEBUG", raising=False)
+    monkeypatch.delenv("STOKER_DEBUG", raising=False)
     assert cli.main(["boom"]) == 1
     err = capsys.readouterr().err
     assert "internal error" in err and "RuntimeError" in err and "sk-hidden" not in err and "Traceback" not in err
 
 
 def test_state_folder_is_made_private(capsys):
-    from tandem import paths
+    from stoker import paths
     state = paths.state_dir()
     state.mkdir(parents=True, exist_ok=True)
     state.chmod(0o755)
@@ -49,7 +49,7 @@ def test_state_folder_is_made_private(capsys):
 
 
 def test_making_the_state_private_never_creates_it():
-    from tandem import paths
+    from stoker import paths
     assert not paths.state_dir().exists()
     paths.secure_state_dir()
     assert not paths.state_dir().exists()

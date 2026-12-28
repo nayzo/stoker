@@ -2,10 +2,10 @@ import time
 
 import pytest
 
-from tandem import paths
-from tandem.catalog import Catalog, ModelInfo
-from tandem.config import load_config
-from tandem.selection import SelectionError, choose, proposals
+from stoker import paths
+from stoker.catalog import Catalog, ModelInfo
+from stoker.config import load_config
+from stoker.selection import SelectionError, choose, proposals
 
 
 def model(id_, family, version, price_in, price_out, efforts=None, reasoning=True):
@@ -115,7 +115,7 @@ def test_flag_effort_must_be_allowed():
 
 def test_profile_without_model_explains_init():
     cfg = config("")
-    with pytest.raises(SelectionError, match="tandem init"):
+    with pytest.raises(SelectionError, match="stoker init"):
         choose(cfg, "review", catalog(PRO_62))
 
 
@@ -152,7 +152,7 @@ def test_subscription_choice_has_no_price():
     path = paths.config_dir() / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(SUBSCRIPTION)
-    from tandem.selection import is_subscription, subscription_choice
+    from stoker.selection import is_subscription, subscription_choice
     cfg = load_config(None)
     assert is_subscription(cfg, cfg.profiles["code"]) and not is_subscription(cfg, cfg.profiles["review"])
     choice = subscription_choice(cfg, "code")
@@ -164,7 +164,7 @@ def test_subscription_choice_checks_flags():
     path = paths.config_dir() / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(SUBSCRIPTION + '[models]\nallow = ["gpt-x"]\nefforts = ["low", "medium", "high"]\n[profiles.critical]\neffort = "high"\n')
-    from tandem.selection import subscription_choice
+    from stoker.selection import subscription_choice
     cfg = load_config(None)
     assert subscription_choice(cfg, "code", flag_effort="low").effort == "low"
     with pytest.raises(SelectionError):

@@ -6,42 +6,42 @@ From lowest to highest priority:
 
 ```mermaid
 flowchart BT
-    D[1. built-in defaults] --> R[2. repository<br/>.tandem/context.md<br/>context only]
-    R --> U[3. your config<br/>~/.config/tandem/config.toml + .env]
+    D[1. built-in defaults] --> R[2. repository<br/>.stoker/context.md<br/>context only]
+    R --> U[3. your config<br/>~/.config/stoker/config.toml + .env]
     U --> P[4. your project overlay<br/>may only narrow]
     P --> F[5. flags of one delegation<br/>checked against your allowlists]
 ```
 
 
-1. **Built-in defaults** (`src/tandem/defaults.toml`).
-2. **The repository** (optional): `.tandem/context.md`, text shared with every delegate working in that repository,
-   such as where the guides are or which checks to run. Nobody on the team has to use tandem for it to exist. A
-   repository can only share context: any setting found in a `.tandem/*.toml` file is ignored and reported.
-3. **Your config**: `~/.config/tandem/config.toml` (`$XDG_CONFIG_HOME/tandem/` when set), and secrets from your
-   environment or `~/.config/tandem/.env` (variables already set in the environment win).
-4. **Your per-project overlay**: `~/.config/tandem/projects/<project>.toml` and `<project>.md`. The project name is
+1. **Built-in defaults** (`src/stoker/defaults.toml`).
+2. **The repository** (optional): `.stoker/context.md`, text shared with every delegate working in that repository,
+   such as where the guides are or which checks to run. Nobody on the team has to use stoker for it to exist. A
+   repository can only share context: any setting found in a `.stoker/*.toml` file is ignored and reported.
+3. **Your config**: `~/.config/stoker/config.toml` (`$XDG_CONFIG_HOME/stoker/` when set), and secrets from your
+   environment or `~/.config/stoker/.env` (variables already set in the environment win).
+4. **Your per-project overlay**: `~/.config/stoker/projects/<project>.toml` and `<project>.md`. The project name is
    the directory name of the main checkout, or the name given in `[projects]`. The `.md` is appended to the
    repository's context, or replaces it when its first line is `<!-- replace -->`. The `.toml` may only narrow your
    limits: lower budgets, `max_tokens`, `max_price`, `timeout` or effort, remove models, add `work_deny` rules. Anything
    that would widen them is ignored with a warning.
 5. **Flags of one delegation** (`--profile`, `--model`, `--effort`): checked against your allowlists.
 
-`tandem config show` prints every effective value with its source; `tandem config show --profiles` prints the
+`stoker config show` prints every effective value with its source; `stoker config show --profiles` prints the
 profiles with the model and effort each resolves to.
 
 ## Changing it
 
-Edit the file, or let tandem write it for you: comments and layout are kept, and a change that would make the config
+Edit the file, or let stoker write it for you: comments and layout are kept, and a change that would make the config
 invalid is refused and never written.
 
 ```bash
-tandem configure                                  # interactive: pick a profile, a setting, a value among the valid ones
-tandem config set profiles.code.runner codex      # one setting; values are TOML literals or plain text
-tandem config set models.efforts '["low", "medium", "high", "xhigh"]'   # keep the efforts your profiles use
-tandem config unset profiles.code.runner
+stoker configure                                  # interactive: pick a profile, a setting, a value among the valid ones
+stoker config set profiles.code.runner codex      # one setting; values are TOML literals or plain text
+stoker config set models.efforts '["low", "medium", "high", "xhigh"]'   # keep the efforts your profiles use
+stoker config unset profiles.code.runner
 ```
 
-`tandem init` detects OpenCode and Codex (version, ChatGPT login, whether Codex's sandbox starts) and asks which
+`stoker init` detects OpenCode and Codex (version, ChatGPT login, whether Codex's sandbox starts) and asks which
 profiles should run with Codex; `--codex-profiles`, `--codex-auth` and `--codex-model` do the same without questions.
 
 ## Keys
@@ -85,11 +85,11 @@ A profile whose `effort` is not in `efforts` is a configuration error.
 | `daily_tokens` | tokens per day; the only limit that applies to models with unknown prices |
 | `hard` | `true`: `--over-budget` is refused, and so is a profile without `max_tokens` |
 
-Before a delegation starts, tandem adds today's spend, the worst case of the delegations still running and its own
+Before a delegation starts, stoker adds today's spend, the worst case of the delegations still running and its own
 worst case (`max_tokens` at the output price). Above a budget it refuses, unless `--over-budget` is passed and the
 budget is not hard. A profile without `max_tokens` reserves nothing, so the budget only stops the delegations after it:
-tandem warns, `tandem doctor` lists those profiles, and a hard budget refuses them. Long reviews can read millions of
-(mostly cached) tokens: set `max_tokens` from what your own runs use (`tandem cost`), not too low, or they stop halfway.
+stoker warns, `stoker doctor` lists those profiles, and a hard budget refuses them. Long reviews can read millions of
+(mostly cached) tokens: set `max_tokens` from what your own runs use (`stoker cost`), not too low, or they stop halfway.
 
 ### `[profiles.<name>]`
 
@@ -126,14 +126,14 @@ The four default profiles are `explore`, `code`, `review` and `critical`; you ca
 | `on_missing` | `fallback` (default) or `fail` when a pinned model disappears |
 | `runner` | `opencode` (default) or `codex`; set in your config only, a project overlay cannot change it |
 
-**How a family follows the provider.** The first time, a family resolves to its newest version, and tandem keeps
+**How a family follows the provider.** The first time, a family resolves to its newest version, and stoker keeps
 that model's prices as the profile's reference. Later, a version is adopted by itself only if it costs no more (input
-and output) than the reference; otherwise tandem keeps the previous one and proposes the newer one in `tandem doctor`
-and `tandem models sync`. When the previous model is removed and every remaining version costs more, the profile goes
+and output) than the reference; otherwise stoker keeps the previous one and proposes the newer one in `stoker doctor`
+and `stoker models sync`. When the previous model is removed and every remaining version costs more, the profile goes
 to its `fallback` list. Families named in `fallback` have no reference: they take their newest version within
 `max_price`, so set `max_price` on profiles where that matters.
 
-**Efforts.** When a model is known to refuse an effort (`tandem doctor --probe MODEL`), tandem uses the next lower
+**Efforts.** When a model is known to refuse an effort (`stoker doctor --probe MODEL`), stoker uses the next lower
 allowed one and says so. A model without reasoning gets no effort.
 
 ### `[runners.codex]`
@@ -146,7 +146,7 @@ Used by profiles with `runner = "codex"`.
 | `binary` | `"codex"` | the Codex executable, a name on PATH or a path |
 
 With `auth = "chatgpt"` there is no catalog: every Codex profile must pin `model`, and runs are counted in tokens only
-(`daily_tokens`, `max_tokens`); `tandem cost` shows them as `subscription`. Codex reports its tokens at the end of a
+(`daily_tokens`, `max_tokens`); `stoker cost` shows them as `subscription`. Codex reports its tokens at the end of a
 run, so `max_tokens` is checked then: the `timeout` is what bounds a Codex run while it works.
 
 ```toml
@@ -176,7 +176,7 @@ max_tokens = 400000
 
 ### `[memory]`
 
-Limits of the memory checks in `tandem doctor` and `tandem memory audit`. Warnings only: they never block a delegation.
+Limits of the memory checks in `stoker doctor` and `stoker memory audit`. Warnings only: they never block a delegation.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ Limits of the memory checks in `tandem doctor` and `tandem memory audit`. Warnin
 | `mode` | `"proactive"` | `proactive`: Claude delegates on its own when a task is worth it; `on-demand`: only when asked or in economy mode; `off`: never on its own, economy mode included |
 
 A project overlay may lower it, never raise it. In `proactive` mode the session-start hook adds a short standing
-instruction to Claude's context; an explicit request ("with tandem", "without tandem") always wins.
+instruction to Claude's context; an explicit request ("with stoker", "without stoker") always wins.
 
 ### `[worktree]`
 
@@ -202,9 +202,9 @@ instruction to Claude's context; an explicit request ("with tandem", "without ta
 | --- | --- | --- |
 | `create` | `"git"` | how `delegate --new-worktree` creates a work worktree: `git`, or your command with `{branch}` and optionally `{base}`, e.g. `"wt create {branch}"` |
 
-The command runs in the repository without a shell; tandem then checks that the new worktree is on the branch, at the
+The command runs in the repository without a shell; stoker then checks that the new worktree is on the branch, at the
 expected commit and in this repository, and records it only then. Its output goes to
-`~/.local/state/tandem/worktrees/last-create.log`. A project overlay cannot set it. Review worktrees always use plain
+`~/.local/state/stoker/worktrees/last-create.log`. A project overlay cannot set it. Review worktrees always use plain
 `git worktree add --detach`.
 
 ### `[eco]`
@@ -225,15 +225,15 @@ Maps a checkout path to a project name for the overlays: `"~/code/my-service" = 
 ## Plugin
 
 The Claude Code plugin reads the same files: nothing in this page changes. It lives in Claude Code's plugin cache, a
-new folder per version. The status line runs through a launcher at a fixed path (`~/.local/state/tandem/bin/tandem`)
-that tandem's SessionStart hook points at the current version after `/plugin update`: `settings.json` is changed once,
-when an older install moves to the launcher (after a backup, touching only tandem's own entry), then never on updates.
-Once the plugin is removed, the launcher runs your own status line. `tandem doctor` says whether tandem runs as
+new folder per version. The status line runs through a launcher at a fixed path (`~/.local/state/stoker/bin/stoker`)
+that stoker's SessionStart hook points at the current version after `/plugin update`: `settings.json` is changed once,
+when an older install moves to the launcher (after a backup, touching only stoker's own entry), then never on updates.
+Once the plugin is removed, the launcher runs your own status line. `stoker doctor` says whether stoker runs as
 the plugin or the package, and warns when both installed the skill or the hooks.
 
 ## Files
 
-- Config: `~/.config/tandem/` (`config.toml`, `.env`, `projects/`).
-- State: `~/.local/state/tandem/` (`$XDG_STATE_HOME/tandem/`): `runs/` (one directory per delegation with brief,
+- Config: `~/.config/stoker/` (`config.toml`, `.env`, `projects/`).
+- State: `~/.local/state/stoker/` (`$XDG_STATE_HOME/stoker/`): `runs/` (one directory per delegation with brief,
   events, live log, result and metadata), `current/` (running delegations), `catalog.json`, `resolved.json`,
   `probes.json`, `installed.json`.

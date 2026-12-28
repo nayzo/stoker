@@ -3,9 +3,9 @@ import time
 
 import pytest
 
-from tandem import doctor, http, paths, probe
-from tandem.catalog import Catalog, ModelInfo
-from tandem.config import load_config
+from stoker import doctor, http, paths, probe
+from stoker.catalog import Catalog, ModelInfo
+from stoker.config import load_config
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 PRO_NEW = ModelInfo("vendor-6.3-pro", "pro", (6, 3), 3.0, 15.0, True, 900000)
@@ -27,9 +27,9 @@ def offline(monkeypatch):
 def test_doctor_reports_user_agent_override(offline, capsys):
     oc = paths.config_dir().parent / "opencode" / "opencode.json"
     oc.parent.mkdir(parents=True, exist_ok=True)
-    oc.write_text(json.dumps({"agent": {"tandem-review": {"permission": {"bash": {"curl *": "allow"}}}}}))
+    oc.write_text(json.dumps({"agent": {"stoker-review": {"permission": {"bash": {"curl *": "allow"}}}}}))
     assert doctor.run(cfg()) == 1
-    assert "agent.tandem-review.permission" in capsys.readouterr().out
+    assert "agent.stoker-review.permission" in capsys.readouterr().out
 
 
 def test_doctor_lists_proposals(offline, capsys):
@@ -140,20 +140,20 @@ def _plugin_installed(home):
     from pathlib import Path
     data = Path(home) / ".claude/plugins/installed_plugins.json"
     data.parent.mkdir(parents=True, exist_ok=True)
-    data.write_text(json.dumps({"version": 2, "plugins": {"tandem@tandem": [{"scope": "user"}]}}))
+    data.write_text(json.dumps({"version": 2, "plugins": {"stoker@stoker": [{"scope": "user"}]}}))
 
 
 def test_doctor_warns_plugin_and_init_install(offline, capsys, isolated_home):
     from pathlib import Path
-    from tandem import install
+    from stoker import install
     _plugin_installed(isolated_home)
-    link = Path(isolated_home) / ".claude/skills/tandem"
+    link = Path(isolated_home) / ".claude/skills/stoker"
     link.parent.mkdir(parents=True)
     link.symlink_to(install.skill_source())
     install._save_record({"skill_link": str(link)})
     assert doctor.run(cfg()) == 1
     out = capsys.readouterr().out
-    assert "== Install" in out and "installed twice" in out and "tandem uninstall" in out
+    assert "== Install" in out and "installed twice" in out and "stoker uninstall" in out
 
 
 def test_doctor_quiet_with_plugin_only(offline, capsys, isolated_home):
@@ -198,7 +198,7 @@ def test_doctor_flags_old_git(offline, capsys, monkeypatch):
 
 
 def test_config_show_lists_new_settings(capsys):
-    from tandem import cli
+    from stoker import cli
     cfg()
     assert cli.main(["config", "show"]) == 0
     out = capsys.readouterr().out

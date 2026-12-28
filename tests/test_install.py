@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from tandem import cli, install, paths
-from tandem.catalog import Catalog, ModelInfo
-from tandem.config import load_config
+from stoker import cli, install, paths
+from stoker.catalog import Catalog, ModelInfo
+from stoker.config import load_config
 
 
 def m(id_, family, version, out):
@@ -23,19 +23,19 @@ CATALOG = Catalog({x.id: x for x in [m("vendor-6-lite", "lite", (6,), 0.5), m("v
 @pytest.fixture(autouse=True)
 def no_runner_probe(monkeypatch):
     """Init detects runners: never run the real opencode or codex of the machine in tests."""
-    from tandem.detect import Environment
+    from stoker.detect import Environment
     monkeypatch.setattr(install, "detect", lambda config: Environment("1.19.4", None, None, None))
 
 
 @pytest.fixture
 def provider(monkeypatch):
-    monkeypatch.setenv("TANDEM_TEST_KEY", "sk-sentinel")
+    monkeypatch.setenv("STOKER_TEST_KEY", "sk-sentinel")
     monkeypatch.setattr(install, "fetch_catalog", lambda provider, pattern, key: CATALOG)
 
 
 def run_init(*extra):
     return cli.main(["init", "--yes", "--preset", "litellm", "--base-url", "https://gateway.example.test/v1",
-                     "--key-env", "TANDEM_TEST_KEY", *extra])
+                     "--key-env", "STOKER_TEST_KEY", *extra])
 
 
 def test_init_noninteractive_writes_config_and_links_skill(provider, isolated_home):
@@ -43,7 +43,7 @@ def test_init_noninteractive_writes_config_and_links_skill(provider, isolated_ho
     cfg = load_config(None)
     assert cfg.provider.base_url == "https://gateway.example.test"
     assert {n: p.family for n, p in cfg.profiles.items()} == {"explore": "lite", "code": "mid", "review": "pro", "critical": "ultra"}
-    link = Path(isolated_home) / ".claude/skills/tandem"
+    link = Path(isolated_home) / ".claude/skills/stoker"
     assert link.is_symlink() and (link / "SKILL.md").is_file()
     assert "sk-sentinel" not in paths.config_dir().joinpath("config.toml").read_text()
 
@@ -79,12 +79,12 @@ def test_uninstall_removes_only_recorded_items(provider, isolated_home):
     data = json.loads(settings.read_text())
     assert data["statusLine"] == {"type": "command", "command": "my-line"}
     assert data["hooks"] == {"SessionStart": [other]}
-    assert not (Path(isolated_home) / ".claude/skills/tandem").exists()
+    assert not (Path(isolated_home) / ".claude/skills/stoker").exists()
     assert paths.config_dir().joinpath("config.toml").is_file()
 
 
 def test_init_refuses_missing_key(monkeypatch, isolated_home):
-    monkeypatch.delenv("TANDEM_TEST_KEY", raising=False)
+    monkeypatch.delenv("STOKER_TEST_KEY", raising=False)
     assert run_init() == 2
 
 
@@ -96,7 +96,7 @@ def test_two_families_still_fill_every_profile():
 
 def test_uninstall_keeps_relinked_skill_and_survives_removed_hooks(provider, isolated_home):
     run_init("--hooks")
-    link = Path(isolated_home) / ".claude/skills/tandem"
+    link = Path(isolated_home) / ".claude/skills/stoker"
     link.unlink()
     elsewhere = Path(isolated_home) / "my-skill"
     elsewhere.mkdir()
@@ -109,7 +109,7 @@ def test_uninstall_keeps_relinked_skill_and_survives_removed_hooks(provider, iso
     assert link.is_symlink()
 
 
-from tandem.detect import Environment  # noqa: E402
+from stoker.detect import Environment  # noqa: E402
 
 WITH_CODEX = Environment("1.19.4", "codex-cli 1", True, True)
 CODEX_ONLY = Environment(None, "codex-cli 1", True, True)
@@ -126,7 +126,7 @@ def test_init_codex_profiles_flag(provider, isolated_home, monkeypatch):
 
 def test_init_interactive_offers_codex_when_opencode_missing(provider, isolated_home, monkeypatch, capsys):
     monkeypatch.setattr(install, "detect", lambda config: CODEX_ONLY)
-    answers = iter(["litellm", "https://gateway.example.test", "TANDEM_TEST_KEY", "", "", "", "", ""])
+    answers = iter(["litellm", "https://gateway.example.test", "STOKER_TEST_KEY", "", "", "", "", ""])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     assert cli.main(["init"]) == 0
     assert "OpenCode: not installed" in capsys.readouterr().out
@@ -160,13 +160,13 @@ def test_init_without_provider_puts_every_profile_on_codex(isolated_home, monkey
 
 def test_skill_source_is_the_plugin_skill():
     src = install.skill_source()
-    assert src.name == "tandem" and src.parent.name == "skills" and (src / "SKILL.md").is_file()
+    assert src.name == "stoker" and src.parent.name == "skills" and (src / "SKILL.md").is_file()
 
 
 def test_uninstall_removes_link_to_legacy_skill_path(isolated_home, tmp_path):
-    legacy = tmp_path / "pkg" / "tandem" / "assets" / "skill"
+    legacy = tmp_path / "pkg" / "stoker" / "assets" / "skill"
     legacy.mkdir(parents=True)
-    link = install.claude_dir() / "skills" / "tandem"
+    link = install.claude_dir() / "skills" / "stoker"
     link.parent.mkdir(parents=True)
     link.symlink_to(legacy)
     install._save_record({"skill_link": str(link)})
@@ -176,10 +176,10 @@ def test_uninstall_removes_link_to_legacy_skill_path(isolated_home, tmp_path):
 
 @pytest.fixture
 def plugin(monkeypatch, tmp_path):
-    root = tmp_path / "plugins cache" / "tandem" / "0.3.0"
+    root = tmp_path / "plugins cache" / "stoker" / "0.3.0"
     (root / "bin").mkdir(parents=True)
-    (root / "bin" / "tandem").write_text("#!/bin/sh\n")
-    monkeypatch.setenv("TANDEM_PLUGIN_ROOT", str(root))
+    (root / "bin" / "stoker").write_text("#!/bin/sh\n")
+    monkeypatch.setenv("STOKER_PLUGIN_ROOT", str(root))
     return root
 
 
@@ -192,18 +192,18 @@ def test_plugin_root_from_env(plugin):
 
 
 def test_no_plugin_root_without_env(monkeypatch):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
     assert install.plugin_root() is None
 
 
 def test_plugin_mode_init_links_no_skill_and_adds_no_hook(provider, isolated_home, plugin, capsys):
     assert run_init("--hooks") == 0
-    assert not (Path(isolated_home) / ".claude/skills/tandem").exists()
+    assert not (Path(isolated_home) / ".claude/skills/stoker").exists()
     data = settings_data(isolated_home)
     assert "hooks" not in data or not data["hooks"]
     assert data["statusLine"]["command"].startswith(launcher_word() + " hook statusline")
-    assert str(plugin / "bin/tandem") in install.launcher_path().read_text()
+    assert str(plugin / "bin/stoker") in install.launcher_path().read_text()
     assert "plugin" in capsys.readouterr().out
 
 
@@ -226,35 +226,35 @@ def launcher_word():
 
 
 def test_refresh_moves_an_old_plugin_path_to_the_launcher_keeps_wrap(isolated_home, plugin):
-    old = "'/x/plugins cache/tandem/0.2.9/bin/tandem' hook statusline --wrap 'python3 /h/mine.py'"
+    old = "'/x/plugins cache/stoker/0.2.9/bin/stoker' hook statusline --wrap 'python3 /h/mine.py'"
     path = write_settings(isolated_home, {"statusLine": {"type": "command", "command": old, "refreshInterval": 15}})
     assert install.refresh_statusline(plugin) is True
     line = settings_data(isolated_home)["statusLine"]
     assert line["command"] == f"{launcher_word()} hook statusline --wrap 'python3 /h/mine.py'"
     assert line["refreshInterval"] == 15
-    assert str(plugin / "bin/tandem") in install.launcher_path().read_text()
+    assert str(plugin / "bin/stoker") in install.launcher_path().read_text()
     assert list(path.parent.glob("settings.json.bak.*"))
     assert install.refresh_statusline(plugin) is False
 
 
 def test_a_plugin_update_only_retargets_the_launcher(isolated_home, plugin, tmp_path):
-    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/tandem' hook statusline"}})
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline"}})
     install.refresh_statusline(plugin)
     before = settings_data(isolated_home)
-    newer = tmp_path / "plugins cache" / "tandem" / "0.3.1"
+    newer = tmp_path / "plugins cache" / "stoker" / "0.3.1"
     (newer / "bin").mkdir(parents=True)
-    (newer / "bin" / "tandem").write_text("#!/bin/sh\n")
+    (newer / "bin" / "stoker").write_text("#!/bin/sh\n")
     assert install.refresh_statusline(newer) is True
     assert settings_data(isolated_home) == before  # settings.json is not rewritten on every update
-    assert str(newer / "bin/tandem") in install.launcher_path().read_text()
+    assert str(newer / "bin/stoker") in install.launcher_path().read_text()
 
 
 def test_the_launcher_runs_the_plugin_then_the_user_line_once_the_plugin_is_gone(isolated_home, plugin):
     import subprocess
-    tandem = plugin / "bin" / "tandem"
-    tandem.write_text("#!/bin/sh\necho from-plugin\n")
-    tandem.chmod(0o755)
-    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/tandem' hook statusline --wrap 'cat >/dev/null; echo mine'"}})
+    stoker = plugin / "bin" / "stoker"
+    stoker.write_text("#!/bin/sh\necho from-plugin\n")
+    stoker.chmod(0o755)
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline --wrap 'cat >/dev/null; echo mine'"}})
     install.refresh_statusline(plugin)
     command = settings_data(isolated_home)["statusLine"]["command"]
 
@@ -262,7 +262,7 @@ def test_the_launcher_runs_the_plugin_then_the_user_line_once_the_plugin_is_gone
         return subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True).stdout.strip()
 
     assert status_line() == "from-plugin"
-    shutil.rmtree(plugin)  # /plugin uninstall: tandem gets no chance to restore the user's line
+    shutil.rmtree(plugin)  # /plugin uninstall: stoker gets no chance to restore the user's line
     assert status_line() == "mine"
 
 
@@ -273,7 +273,7 @@ def test_refresh_leaves_foreign_statusline(isolated_home, plugin):
 
 
 def test_refresh_leaves_package_statusline(isolated_home, plugin):
-    command = "/usr/bin/python3 -m tandem hook statusline"
+    command = "/usr/bin/python3 -m stoker hook statusline"
     write_settings(isolated_home, {"statusLine": {"type": "command", "command": command}})
     assert install.refresh_statusline(plugin) is False
 
@@ -286,8 +286,8 @@ def test_refresh_ignores_invalid_settings(isolated_home, plugin):
 
 def test_session_start_refreshes_in_plugin_mode(isolated_home, plugin, monkeypatch, capsys):
     import io
-    from tandem import hooks
-    old = "'/old/bin/tandem' hook statusline"
+    from stoker import hooks
+    old = "'/old/bin/stoker' hook statusline"
     write_settings(isolated_home, {"statusLine": {"type": "command", "command": old}})
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
     assert hooks.session_start() == 0
@@ -298,45 +298,45 @@ def test_session_start_refreshes_in_plugin_mode(isolated_home, plugin, monkeypat
 
 
 def test_package_hook_commands_ignore_the_current_directory(monkeypatch):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
-    assert " -P -m tandem hook statusline" in install.hook_command("statusline")
+    assert " -P -m stoker hook statusline" in install.hook_command("statusline")
 
 
 def test_harden_adds_isolation_to_old_package_commands(isolated_home):
-    old = "/opt/py/bin/python -m tandem hook statusline --wrap 'python3 mine.py'"
-    hook = "/opt/py/bin/python -m tandem hook prompt-submit"
+    old = "/opt/py/bin/python -m stoker hook statusline --wrap 'python3 mine.py'"
+    hook = "/opt/py/bin/python -m stoker hook prompt-submit"
     write_settings(isolated_home, {"statusLine": {"type": "command", "command": old},
                                    "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": hook}]}]}})
     assert install.harden_commands() is True
     data = settings_data(isolated_home)
-    assert data["statusLine"]["command"] == "/opt/py/bin/python -P -m tandem hook statusline --wrap 'python3 mine.py'"
-    assert data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == "/opt/py/bin/python -P -m tandem hook prompt-submit"
+    assert data["statusLine"]["command"] == "/opt/py/bin/python -P -m stoker hook statusline --wrap 'python3 mine.py'"
+    assert data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == "/opt/py/bin/python -P -m stoker hook prompt-submit"
     assert install.harden_commands() is False
 
 
-def test_is_tandem_only_matches_tandem_shapes():
-    assert install.is_tandem("/p/python -P -m tandem hook statusline")
-    assert install.is_tandem("'/a b/bin/tandem' hook statusline --wrap 'x'")
-    assert not install.is_tandem("echo 'tandem hook statusline'")
-    assert not install.is_tandem("my-tandem hook statusline")
+def test_is_stoker_only_matches_stoker_shapes():
+    assert install.is_stoker("/p/python -P -m stoker hook statusline")
+    assert install.is_stoker("'/a b/bin/stoker' hook statusline --wrap 'x'")
+    assert not install.is_stoker("echo 'stoker hook statusline'")
+    assert not install.is_stoker("my-stoker hook statusline")
 
 
 def test_refresh_with_hook_in_the_plugin_path(isolated_home, monkeypatch, tmp_path):
-    root = tmp_path / "my hook plugins" / "tandem" / "0.3.1"
+    root = tmp_path / "my hook plugins" / "stoker" / "0.3.1"
     (root / "bin").mkdir(parents=True)
-    (root / "bin" / "tandem").write_text("")
-    old = "'/x/my hook plugins/tandem/0.3.0/bin/tandem' hook statusline --wrap 'python3 m.py'"
+    (root / "bin" / "stoker").write_text("")
+    old = "'/x/my hook plugins/stoker/0.3.0/bin/stoker' hook statusline --wrap 'python3 m.py'"
     write_settings(isolated_home, {"statusLine": {"type": "command", "command": old}})
     assert install.refresh_statusline(root) is True
     assert settings_data(isolated_home)["statusLine"]["command"] == f"{launcher_word()} hook statusline --wrap 'python3 m.py'"
 
 
 def test_init_relinks_a_dangling_legacy_skill_link(provider, isolated_home, monkeypatch, tmp_path):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
-    link = Path(isolated_home) / ".claude/skills/tandem"
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
+    link = Path(isolated_home) / ".claude/skills/stoker"
     link.parent.mkdir(parents=True)
-    link.symlink_to(tmp_path / "gone" / "tandem" / "assets" / "skill")
+    link.symlink_to(tmp_path / "gone" / "stoker" / "assets" / "skill")
     install._save_record({"skill_link": str(link)})
     assert run_init() == 0
     assert link.resolve() == install.skill_source().resolve()
@@ -345,7 +345,7 @@ def test_init_relinks_a_dangling_legacy_skill_link(provider, isolated_home, monk
 def test_uninstall_keeps_a_personal_link_to_another_assets_skill(isolated_home, tmp_path):
     mine = tmp_path / "mine" / "assets" / "skill"
     mine.mkdir(parents=True)
-    link = install.claude_dir() / "skills" / "tandem"
+    link = install.claude_dir() / "skills" / "stoker"
     link.parent.mkdir(parents=True)
     link.symlink_to(mine)
     install._save_record({"skill_link": str(link), "skill_target": str(tmp_path / "other")})
@@ -353,10 +353,10 @@ def test_uninstall_keeps_a_personal_link_to_another_assets_skill(isolated_home, 
     assert link.is_symlink()
 
 
-def test_leftovers_see_a_link_to_another_tandem_copy(isolated_home, tmp_path):
-    other = tmp_path / "site-packages" / "tandem" / "assets" / "skills" / "tandem"
+def test_leftovers_see_a_link_to_another_stoker_copy(isolated_home, tmp_path):
+    other = tmp_path / "site-packages" / "stoker" / "assets" / "skills" / "stoker"
     other.mkdir(parents=True)
-    link = install.claude_dir() / "skills" / "tandem"
+    link = install.claude_dir() / "skills" / "stoker"
     link.parent.mkdir(parents=True)
     link.symlink_to(other)
     install._save_record({"skill_link": str(link), "skill_target": str(other)})
@@ -364,16 +364,16 @@ def test_leftovers_see_a_link_to_another_tandem_copy(isolated_home, tmp_path):
 
 
 def test_uninstall_backs_up_and_leaves_link_on_invalid_settings(provider, isolated_home, monkeypatch):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
     assert run_init("--hooks") == 0
     settings = Path(isolated_home) / ".claude/settings.json"
     settings.write_text("{")
     assert install.uninstall() != 0
-    assert (Path(isolated_home) / ".claude/skills/tandem").is_symlink() and settings.read_text() == "{"
+    assert (Path(isolated_home) / ".claude/skills/stoker").is_symlink() and settings.read_text() == "{"
 
 
 def test_uninstall_restores_with_a_backup(provider, isolated_home, monkeypatch):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
     assert run_init("--hooks") == 0
     settings = Path(isolated_home) / ".claude/settings.json"
     for old in settings.parent.glob("settings.json.bak.*"):
@@ -382,19 +382,19 @@ def test_uninstall_restores_with_a_backup(provider, isolated_home, monkeypatch):
     assert list(settings.parent.glob("settings.json.bak.*"))
 
 
-def test_uninstall_keeps_a_personal_command_mentioning_tandem_hook(provider, isolated_home, monkeypatch):
-    monkeypatch.delenv("TANDEM_PLUGIN_ROOT", raising=False)
+def test_uninstall_keeps_a_personal_command_mentioning_stoker_hook(provider, isolated_home, monkeypatch):
+    monkeypatch.delenv("STOKER_PLUGIN_ROOT", raising=False)
     assert run_init("--hooks") == 0
     settings = Path(isolated_home) / ".claude/settings.json"
     data = json.loads(settings.read_text())
-    data["statusLine"] = {"type": "command", "command": "my-line --label 'tandem hook statusline'"}
+    data["statusLine"] = {"type": "command", "command": "my-line --label 'stoker hook statusline'"}
     settings.write_text(json.dumps(data))
     install.uninstall()
     assert json.loads(settings.read_text())["statusLine"]["command"].startswith("my-line")
 
 
 def test_statusline_setup_refreshes_an_old_plugin_path(provider, isolated_home, plugin):
-    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/tandem' hook statusline"}})
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline"}})
     assert run_init("--statusline") == 0
     assert settings_data(isolated_home)["statusLine"]["command"].startswith(launcher_word())
     assert str(plugin) in install.launcher_path().read_text()
@@ -415,21 +415,21 @@ def test_uninstall_removes_the_launcher_with_the_status_line(provider, isolated_
 
 
 def test_init_refuses_a_url_with_credentials_before_any_request(isolated_home, monkeypatch, capsys):
-    monkeypatch.setenv("TANDEM_TEST_KEY", "sk-sentinel")
+    monkeypatch.setenv("STOKER_TEST_KEY", "sk-sentinel")
     calls = []
     monkeypatch.setattr(install, "fetch_catalog", lambda *a: calls.append(a) or CATALOG)
     code = cli.main(["init", "--yes", "--preset", "litellm", "--base-url", "https://user:s3cret@gateway.example.test",
-                     "--key-env", "TANDEM_TEST_KEY"])
+                     "--key-env", "STOKER_TEST_KEY"])
     assert code == 2 and calls == []
     assert "s3cret" not in capsys.readouterr().err
 
 
 def test_the_launcher_passes_stdin_to_the_plugin_and_to_the_user_line(isolated_home, plugin):
     import subprocess
-    tandem = plugin / "bin" / "tandem"
-    tandem.write_text("#!/bin/sh\nprintf 'plugin:'; cat\n")
-    tandem.chmod(0o755)
-    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/tandem' hook statusline --wrap 'printf mine:; cat'"}})
+    stoker = plugin / "bin" / "stoker"
+    stoker.write_text("#!/bin/sh\nprintf 'plugin:'; cat\n")
+    stoker.chmod(0o755)
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline --wrap 'printf mine:; cat'"}})
     install.refresh_statusline(plugin)
     command = settings_data(isolated_home)["statusLine"]["command"]
     run = lambda: subprocess.run(["sh", "-c", command], input='{"a":1}', capture_output=True, text=True).stdout
@@ -442,7 +442,7 @@ def test_the_launcher_never_replaces_or_removes_a_file_it_did_not_write(provider
     launcher = install.launcher_path()
     launcher.parent.mkdir(parents=True, exist_ok=True)
     launcher.write_text("#!/bin/sh\necho mine\n")
-    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/tandem' hook statusline"}})
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline"}})
     install.refresh_statusline(plugin)
     assert launcher.read_text() == "#!/bin/sh\necho mine\n"
     install.uninstall()
@@ -451,7 +451,7 @@ def test_the_launcher_never_replaces_or_removes_a_file_it_did_not_write(provider
 
 def test_generated_config_is_valid_toml_whatever_the_values_hold():
     import tomllib
-    from tandem.config import Provider
+    from stoker.config import Provider
     hint = 'Is the "VPN" on? See C:\\vpn\\help'
     text = install.config_text(Provider("litellm", "https://gateway.example.test", "MY_KEY", hint),
                                {"review": {"model": 'vendor/"odd"-model'}}, "fr")
@@ -489,7 +489,7 @@ def test_init_flag_sets_template_on_new_and_existing_config(provider, isolated_h
 
 def test_init_interactive_offers_wt_without_running_it(provider, isolated_home, tmp_path, monkeypatch, capsys):
     tool, marker = _fake_wt(tmp_path, monkeypatch)
-    answers = iter(["litellm", "https://gateway.example.test", "TANDEM_TEST_KEY"])
+    answers = iter(["litellm", "https://gateway.example.test", "STOKER_TEST_KEY"])
     monkeypatch.setattr("builtins.input", lambda prompt="": "y" if "wt create" in prompt else next(answers, ""))
     assert cli.main(["init"]) == 0
     assert str(tool) in capsys.readouterr().out

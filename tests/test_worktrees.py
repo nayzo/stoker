@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tandem import worktrees
+from stoker import worktrees
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test"]
 
@@ -140,7 +140,7 @@ def test_checkout_does_not_run_repo_hooks(repo, tmp_path):
 
 # --- clean -------------------------------------------------------------------------------------------------------
 
-from tandem import cli  # noqa: E402
+from stoker import cli  # noqa: E402
 
 
 def _base(repo):

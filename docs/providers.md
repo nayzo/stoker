@@ -1,6 +1,6 @@
 # Providers
 
-tandem talks to any OpenAI-compatible API. The preset decides where the model list and the prices come from.
+stoker talks to any OpenAI-compatible API. The preset decides where the model list and the prices come from.
 
 | Preset | Models from | Prices | Default URL and key variable |
 | --- | --- | --- | --- |
@@ -24,9 +24,9 @@ unreachable_hint = "Is your VPN on?"
 ```
 
 ```bash
-(umask 077 && mkdir -p ~/.config/tandem && touch ~/.config/tandem/.env && chmod 600 ~/.config/tandem/.env)
-${EDITOR:-nano} ~/.config/tandem/.env   # LLM_GATEWAY_KEY=<your key>, kept out of your shell history
-tandem init --yes --preset litellm --base-url https://llm-gateway.example.com --key-env LLM_GATEWAY_KEY \
+(umask 077 && mkdir -p ~/.config/stoker && touch ~/.config/stoker/.env && chmod 600 ~/.config/stoker/.env)
+${EDITOR:-nano} ~/.config/stoker/.env   # LLM_GATEWAY_KEY=<your key>, kept out of your shell history
+stoker init --yes --preset litellm --base-url https://llm-gateway.example.com --key-env LLM_GATEWAY_KEY \
   --unreachable-hint "Is your VPN on?"
 ```
 
@@ -34,12 +34,12 @@ A team can agree on families (for example `explore = lite`, `review = pro`) and 
 their own config: nothing is imposed through the repository.
 
 When the gateway removes a model, profiles that follow a family move to another version of it, pinned profiles fall
-back or fail as configured, and `tandem doctor` says what happened.
+back or fail as configured, and `stoker doctor` says what happened.
 
 ## OpenRouter
 
 ```bash
-tandem init --yes --preset openrouter --key-env OPENROUTER_API_KEY
+stoker init --yes --preset openrouter --key-env OPENROUTER_API_KEY
 ```
 
 OpenRouter ids look like `acme/acme-4.1-fast`; the default `family_pattern` ignores the `acme/` prefix.
@@ -58,7 +58,7 @@ small task first.
 ## Codex with a ChatGPT subscription
 
 No API key and no provider needed: install Codex CLI, run `codex login`, then
-`tandem init --preset none --codex-auth chatgpt --codex-model <a model of your plan>` (or `tandem init` and answer
+`stoker init --preset none --codex-auth chatgpt --codex-model <a model of your plan>` (or `stoker init` and answer
 `none`). By hand, the config looks like:
 
 ```toml
@@ -70,7 +70,7 @@ runner = "codex"
 model = "a-model-id"   # one your subscription offers
 ```
 
-Profiles left on OpenCode still use the `[provider]`. `tandem doctor` checks the Codex binary and the login.
+Profiles left on OpenCode still use the `[provider]`. `stoker doctor` checks the Codex binary and the login.
 
 ## Codex through your provider
 
@@ -81,7 +81,7 @@ With `auth = "api"` (the default) Codex uses the `[provider]` and its key, read 
 ## Local models with Ollama
 
 ```bash
-tandem init --yes --preset ollama --key-env ""
+stoker init --yes --preset ollama --key-env ""
 ```
 
 Local model names rarely follow a `name-version-family` shape: `init` then pins a model; edit the profiles.
