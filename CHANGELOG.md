@@ -2,6 +2,10 @@
 
 Release notes with details: https://github.com/nayzo/stoker/releases
 
+## Unreleased
+
+- Docs: the README shows a real review, with its full report in `docs/example-review.md`.
+
 ## 0.6.0
 
 A new name, and the fixes of a full audit.
