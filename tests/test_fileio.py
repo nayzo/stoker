@@ -88,3 +88,10 @@ def test_a_durable_write_syncs_the_folders_that_lead_to_it(tmp_path, monkeypatch
     path = tmp_path / "runs" / "r1" / "meta.json"
     fileio.atomic_write(path, "{}", durable=True)
     assert synced == [path.stat().st_ino, path.parent.stat().st_ino, path.parent.parent.stat().st_ino]
+
+
+def test_a_lock_never_empties_a_file_that_was_there(tmp_path):
+    (tmp_path / ".settings.json.lock").write_text("someone else's")
+    with fileio.locked(tmp_path / "settings.json"):
+        pass
+    assert (tmp_path / ".settings.json.lock").read_text() == "someone else's"

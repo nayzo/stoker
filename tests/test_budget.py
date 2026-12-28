@@ -2,6 +2,7 @@ import json
 import os
 import time
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -308,3 +309,19 @@ def test_a_damaged_reservation_is_dropped(text):
     entry.write_text(text)
     assert budget.running(reconcile=False) == [] and entry.exists()
     assert budget.running() == [] and not entry.exists()
+
+
+def test_the_spend_of_a_dead_run_with_our_process_number_is_kept():
+    # After a reboot numbers start again: this process can get the number of a delegation cut short.
+    run_dir = paths.runs_dir() / f"{datetime.now():%Y%m%d}-000000-1-aaaaaa"
+    run_dir.mkdir(parents=True)
+    reserve(os.getpid(), 1000, 0.5, {"run_dir": str(run_dir)})
+    budget.settle_own_number()
+    assert budget.spent_today()[:2] == (1000, 0.5) and budget.running() == []
+    budget.settle_own_number()  # nothing left: no error
+
+
+def test_a_reservation_holds_the_highest_price():
+    info = ModelInfo("m", "pro", (1,), 1.0, 2.0, True, 1000, None, 0.5, 6.0)
+    profile = SimpleNamespace(max_tokens=1_000_000)
+    assert budget.worst_case(profile, info) == (1_000_000, pytest.approx(6.0))

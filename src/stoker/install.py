@@ -8,6 +8,7 @@ recorded in `<state dir>/installed.json`, so uninstall removes exactly that and 
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import re
 import os
@@ -234,15 +235,23 @@ def config_text(provider: Provider, profiles: dict[str, dict], language: str, co
     return "\n".join(lines)
 
 
+def _record_file() -> Path:
+    """What init changed, one file per Claude folder: uninstalling from one never restores the settings of another."""
+    folder = claude_dir().resolve()
+    if folder == (Path.home() / ".claude").resolve():
+        return paths.state_dir() / "installed.json"
+    return paths.state_dir() / f"installed-{hashlib.sha256(str(folder).encode()).hexdigest()[:12]}.json"
+
+
 def _record() -> dict:
     try:
-        return json.loads((paths.state_dir() / "installed.json").read_text())
+        return json.loads(_record_file().read_text())
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
 
 def _save_record(record: dict) -> None:
-    path = paths.state_dir() / "installed.json"
+    path = _record_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     fileio.atomic_write(path, json.dumps(record, indent=1))
 
@@ -569,7 +578,11 @@ def init(preset: str | None, base_url: str | None, key_env: str | None, language
             print(f"stoker: {exc}", file=sys.stderr)
             return 2
         config_file.parent.mkdir(parents=True, exist_ok=True)
-        fileio.atomic_write(config_file, config_text(provider, profiles, language, codex))
+        with fileio.locked(config_file):  # the lock of `stoker config set`
+            if config_file.exists() and not force:
+                print(f"stoker: {config_file} was created meanwhile and is kept: run init again", file=sys.stderr)
+                return 1
+            fileio.atomic_write(config_file, config_text(provider, profiles, language, codex))
         print(f"config written: {config_file}")
         for name, values in profiles.items():
             print(f"  {name}: {', '.join(f'{k} {v}' for k, v in values.items())}")
@@ -646,8 +659,9 @@ def uninstall() -> int:
             del settings["hooks"]
         _write_settings(settings_file, settings)
     current = str((settings or {}).get("statusLine", {}).get("command", "")) if isinstance(settings, dict) else ""
-    if not current.startswith(shlex.quote(str(launcher_path()))) and _launcher_is_ours():
+    _record_file().unlink(missing_ok=True)
+    elsewhere = any(paths.state_dir().glob("installed*.json"))  # another Claude folder still runs the launcher
+    if not elsewhere and not current.startswith(shlex.quote(str(launcher_path()))) and _launcher_is_ours():
         launcher_path().unlink(missing_ok=True)
-    (paths.state_dir() / "installed.json").unlink(missing_ok=True)
     print(f"kept your config ({user_config_file()}) and run history ({paths.runs_dir()}): delete them by hand if you want")
     return 0

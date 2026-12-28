@@ -122,6 +122,21 @@ def test_main_checkout_survives_a_git_failure(tmp_path, monkeypatch):
     assert config.main_checkout(tmp_path / "wt") == tmp_path / "shop"
 
 
+def test_main_checkout_is_found_without_git(tmp_path, monkeypatch):
+    # However many times git fails, a linked worktree never passes for a project of its own.
+    repo = git_repo(tmp_path / "shop")
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                    "-m", "init"], check=True)
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tmp_path / "wt")], check=True)
+    (tmp_path / "wt/src").mkdir()
+    (tmp_path / "plain").mkdir()
+    folders = [repo, tmp_path / "wt", tmp_path / "wt/src", tmp_path / "plain"]
+    with_git = [config.main_checkout(folder).resolve() for folder in folders]
+    monkeypatch.setattr(config, "_git", lambda *args: "")
+    assert [config.main_checkout(folder).resolve() for folder in folders] == with_git
+    assert with_git == [repo.resolve()] * 3 + [(tmp_path / "plain").resolve()]
+
+
 def test_project_name_uses_main_checkout_and_mapping(tmp_path):
     repo = git_repo(tmp_path / "shop")
     subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "init"], check=True,

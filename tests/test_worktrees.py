@@ -286,3 +286,61 @@ def test_clean_prefers_remote_default_without_origin_head(repo, tmp_path):
     git(path, "commit", "-q", "-am", "local")
     git(repo, "merge", "-q", "--ff-only", "feat/local")  # merged locally, not pushed
     assert worktrees.clean(False) == [(str(path), "kept: branch not merged into main")]
+
+
+def test_a_snapshot_changed_while_waiting_for_its_turn_is_kept(repo, monkeypatch):
+    path = worktrees.add_detached(repo, _base(repo), worktrees.review_path("r1"))
+    real = subprocess.run
+
+    def edited_meanwhile(argv, **options):
+        if "remove" in argv:
+            (path / "README").write_text("my edit\n")
+        return real(argv, **options)
+
+    monkeypatch.setattr(worktrees.subprocess, "run", edited_meanwhile)
+    assert worktrees.remove(path) is False
+    assert (path / "README").read_text() == "my edit\n"
+
+
+def test_a_snapshot_is_checked_under_the_lock_it_is_removed_with(repo):
+    path = worktrees.add_detached(repo, _base(repo), worktrees.review_path("r1"))
+    with worktrees.locked(worktrees.paths.state_dir() / "worktree-git"):
+        thread = threading.Thread(target=worktrees.remove, args=(path,))
+        thread.start()
+        time.sleep(0.3)  # long enough for its checks, had they not waited
+        (path / "README").write_text("my edit\n")
+    thread.join()
+    assert (path / "README").read_text() == "my edit\n"
+
+
+def test_a_snapshot_of_a_repository_with_a_submodule_is_removed(repo, tmp_path):
+    # git refuses these without --force, clean or not.
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{_base(repo)},lib")
+    git(repo, "commit", "-q", "-m", "submodule")
+    path = worktrees.add_detached(repo, _base(repo), worktrees.review_path("r1"))
+    assert worktrees.remove(path) and not path.exists()
+
+
+def test_clean_keeps_a_work_worktree_another_delegation_uses(repo, tmp_path):
+    from stoker import budget
+    path = worktrees.add_branch(repo, "feat/again", _base(repo), "git")
+    (tmp_path / "link").symlink_to(path)
+    for used in (path, path / "src", tmp_path / "link"):  # a folder inside it, or another way to name it
+        budget.reserve(os.getppid(), 0, 0.0, {"dir": str(used)})
+        assert worktrees.clean(False) == [(str(path), "kept: run in progress")]
+        budget.release(os.getppid())
+    assert worktrees.clean(False) == [(str(path), "removed")]
+
+
+def test_clean_sees_a_delegation_started_while_it_was_checking(repo, monkeypatch):
+    from stoker import budget
+    path = worktrees.add_branch(repo, "feat/late", _base(repo), "git")
+
+    def started_meanwhile(record):
+        budget.reserve(os.getppid(), 0, 0.0, {"dir": str(path)})
+        return None  # nothing against removing it
+
+    monkeypatch.setattr(worktrees, "_work_verdict", started_meanwhile)
+    assert worktrees.clean(False) == [(str(path), "kept: run in progress")]
+    assert path.exists()
+    budget.release(os.getppid())

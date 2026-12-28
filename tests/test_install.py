@@ -494,3 +494,38 @@ def test_init_interactive_offers_wt_without_running_it(provider, isolated_home, 
     assert cli.main(["init"]) == 0
     assert str(tool) in capsys.readouterr().out
     assert load_config(None).worktree_create == "wt create {branch}" and not marker.exists()
+
+
+def test_init_never_replaces_a_config_made_while_it_waited(provider, isolated_home, monkeypatch, capsys):
+    real = install.fetch_catalog
+    path = paths.config_dir() / "config.toml"
+
+    def slow(*args, **options):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("[budget]\ndaily = 1.0\n")  # `stoker config set` in another session
+        return real(*args, **options)
+
+    monkeypatch.setattr(install, "fetch_catalog", slow)
+    assert run_init() == 1
+    assert path.read_text() == "[budget]\ndaily = 1.0\n" and "created meanwhile" in capsys.readouterr().err
+
+
+def test_two_claude_folders_keep_their_own_status_line(plugin, isolated_home, monkeypatch, tmp_path):
+    mine = {}
+    for name in ("a", "b"):
+        folder = tmp_path / name
+        folder.mkdir()
+        mine[name] = {"statusLine": {"type": "command", "command": f"line-of-{name}"}}
+        (folder / "settings.json").write_text(json.dumps(mine[name]))
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(folder))
+        record = install._record()
+        install.install_statusline(record)
+        install._save_record(record)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "a"))
+    assert install.uninstall() == 0
+    assert json.loads((tmp_path / "a/settings.json").read_text()) == mine["a"]
+    assert install.launcher_path().is_file()  # the other folder still runs it
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "b"))
+    assert install.uninstall() == 0
+    assert json.loads((tmp_path / "b/settings.json").read_text()) == mine["b"]
+    assert not install.launcher_path().exists()

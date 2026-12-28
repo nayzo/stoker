@@ -85,3 +85,21 @@ def test_only_this_projects_memory_is_readable(isolated_home):
 @pytest.mark.parametrize("command", ["git difftool", "git difftool -x sh HEAD", "git diff --tool=x", "git mergetool"])
 def test_review_refuses_tools_that_run_programs(command):
     assert decide(REVIEW, "bash", command) == "deny"
+
+
+@pytest.mark.parametrize("command", ["git fetch origin", "git pull", "git clone https://example.test/x", "git ls-remote origin",
+                                     "git submodule update --init", "git --no-pager fetch", "cd lib && git pull"])
+def test_work_mode_refuses_gits_network_commands(command):
+    assert decide(WORK, "bash", command) == "deny"
+
+
+@pytest.mark.parametrize("command", ["python3 -m pytest tests/test_git_fetch.py", "cat .github/pull_request_template.md",
+                                     "git log --grep fetch", "make -C digits pull"])
+def test_work_mode_keeps_commands_that_only_look_like_them(command):
+    assert decide(WORK, "bash", command) == "allow"
+
+
+@pytest.mark.parametrize("path", ["secrets.json", "config/secrets.yml", "/repo/secrets.yaml", "secrets.toml"])
+def test_secret_data_files_are_not_read(path):
+    assert decide(REVIEW, "read", path) == decide(WORK, "read", path) == "deny"
+    assert decide(REVIEW, "read", "src/secrets.py") == "allow"  # code about secrets is still reviewed

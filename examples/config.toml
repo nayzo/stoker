@@ -24,6 +24,7 @@ family = "lite"
 [profiles.code]
 family = "mid"
 max_tokens = 400000
+# runner = "codex"      # Codex CLI instead of OpenCode, with an OS sandbox
 
 [profiles.review]
 family = "pro"
@@ -35,13 +36,10 @@ model = "vendor-6.2-pro"   # pinned: never changes by itself
 effort = "xhigh"
 on_missing = "fail"
 
-# Codex CLI instead of OpenCode for some profiles (OS sandbox). With auth = "chatgpt" it uses your ChatGPT
-# subscription: pin a model, runs are counted in tokens only.
+# For the profiles with runner = "codex". With auth = "chatgpt" Codex uses your ChatGPT subscription: pin a model, runs
+# are counted in tokens only.
 # [runners.codex]
 # auth = "api"            # or "chatgpt"
-#
-# [profiles.code]
-# runner = "codex"
 
 [permissions]
 review_allow = []   # each entry widens review mode: never a command that runs project code (make, npm...)

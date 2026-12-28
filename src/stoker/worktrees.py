@@ -46,10 +46,14 @@ def parse_template(text: str) -> list[str]:
     return argv
 
 
+def _alone():
+    """Worktrees are created and removed one at a time, between processes too: git reads the admin folder of every
+    worktree, and fails on one that another command is still creating or removing."""
+    return locked(paths.state_dir() / "worktree-git")
+
+
 def _git(repo: Path, *args: str, timeout: int = 60) -> subprocess.CompletedProcess:
-    # Worktrees are created and removed one at a time, between processes too: git reads the admin folder of every
-    # worktree, and fails on one that another command is still creating or removing.
-    alone = locked(paths.state_dir() / "worktree-git") if args[0] == "worktree" else contextlib.nullcontext()
+    alone = _alone() if args[0] == "worktree" else contextlib.nullcontext()
     try:
         with alone:
             return subprocess.run([*GIT, "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout,
@@ -238,17 +242,22 @@ def _snapshot_intact(record: dict[str, Any]) -> bool:
 def remove(path: Path) -> bool:
     """Remove a worktree stoker recorded. Never raises; False when it stays (not ours, or git refused).
 
-    Only a review snapshot is forced (nobody writes in it); a work worktree with changes makes git refuse.
+    git refuses a worktree with changes. It also refuses any worktree of a repository with submodules: only a review
+    snapshot is then forced, once checked again.
     """
     try:
         record = next((r for r in records() if r["path"] == str(path)), None)
-        if record is None or not is_ours(record):
+        if record is None:
             return False
-        if record["kind"] == "review" and not _snapshot_intact(record):
-            return False  # someone worked in it: never forced away
-        args = ["worktree", "remove", *(["--force"] if record["kind"] == "review" else []), str(path)]
-        if _git(Path(record["repo"]), *args).returncode != 0:
-            return False
+        review = record["kind"] == "review"
+        with _alone():  # the checks too: waiting for the lock after them would leave time for a change
+            if not is_ours(record) or (review and not _snapshot_intact(record)):
+                return False  # someone worked in it: never forced away
+            repo = Path(record["repo"])
+            if _git(repo, "worktree", "remove", str(path)).returncode != 0 and not (
+                    review and _snapshot_intact(record)
+                    and _git(repo, "worktree", "remove", "--force", str(path)).returncode == 0):
+                return False
         forget(path)
         return True
     except Exception:  # noqa: BLE001
@@ -299,8 +308,17 @@ def _work_verdict(record: dict[str, Any]) -> str | None:
     return None
 
 
+def _in_use(record: dict[str, Any]) -> bool:
+    """By the delegation that made it, or by another one running in it or in a folder inside it."""
+    from stoker import budget
+    path = Path(record["path"]).resolve()
+    return _alive(record.get("owner_pid")) or any(
+        Path(entry["dir"]).resolve().is_relative_to(path) for entry in budget.running(reconcile=False) if entry.get("dir"))
+
+
 def clean(dry_run: bool) -> list[tuple[str, str]]:
     """Remove the recorded worktrees that can go; say why the others stay. Never touches an unrecorded worktree."""
+    from stoker import budget
     outcomes: list[tuple[str, str]] = []
     for record in records():
         path = Path(record["path"])
@@ -312,7 +330,7 @@ def clean(dry_run: bool) -> list[tuple[str, str]]:
         if not is_ours(record):
             outcomes.append((str(path), "kept: not the worktree stoker created"))
             continue
-        if _alive(record.get("owner_pid")):
+        if _in_use(record):
             outcomes.append((str(path), "kept: run in progress"))
             continue
         if record["kind"] == "work":
@@ -325,8 +343,11 @@ def clean(dry_run: bool) -> list[tuple[str, str]]:
         if dry_run:
             outcomes.append((str(path), "would remove"))
             continue
-        if not remove(path):
-            outcomes.append((str(path), "kept: git refused to remove it"))
+        with budget.admission_lock():  # no delegation starts in it between the last check and the removal
+            started = _in_use(record)
+            removed = not started and remove(path)
+        if not removed:
+            outcomes.append((str(path), "kept: run in progress" if started else "kept: git refused to remove it"))
             continue
         outcome = "removed"
         if record["kind"] == "work" and _git(Path(record["repo"]), "branch", "-d", record["branch"]).returncode != 0:

@@ -64,6 +64,8 @@ def test_eco_command_cycle(capsys):
 
 
 def test_prompt_submit_silent_when_off(monkeypatch, capsys):
+    paths.config_dir().mkdir(parents=True)
+    (paths.config_dir() / "config.toml").write_text("[budget]\ndaily = 1.0\n")  # set up
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
     hooks.prompt_submit()
     assert capsys.readouterr().out == ""

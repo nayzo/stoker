@@ -250,6 +250,7 @@ def test_open_step_counts_worst_case(fake, tmp_path, monkeypatch, wait, measured
     result = runner.run(request(tmp_path, timeout=1 if wait else 10, max_tokens=1000), run_dir)
     meta = json.loads((run_dir / "meta.json").read_text())
     assert result.status == ("timeout" if wait else "ok")
+    assert ("may be incomplete" in (run_dir / "result.md").read_text()) is not wait  # a timeout already says so
     assert meta["unmetered"] is True and meta["assumed_tokens"] == 1000
     assert meta["assumed_cost"] == pytest.approx(0.01)
     assert meta["tokens"]["input"] == (10 if measured_first else 0)
@@ -344,3 +345,27 @@ def test_a_capped_run_stops_at_the_first_unmeasured_step(fake, tmp_path, monkeyp
     result = runner.run(request(tmp_path, max_tokens=1000), run_dir)
     meta = json.loads((run_dir / "meta.json").read_text())
     assert result.status == "budget" and meta["unmetered"] is True and meta["assumed_tokens"] == 1000
+
+
+def test_a_key_cut_in_two_by_a_long_line_is_still_masked():
+    import io
+    secret = "sk-sentinel-0123456789"
+    for before in range(65536 - len(secret), 65537):
+        target = io.StringIO()
+        source = io.StringIO("x" * before + secret + "y" * 70000 + "\nnext " + secret + "\nend")
+        runner._copy_redacted(source, target, lambda text: text.replace(secret, "***"), len(secret))
+        text = target.getvalue()
+        assert secret not in text and text == "x" * before + "***" + "y" * 70000 + "\nnext ***\nend"
+
+
+@pytest.mark.parametrize("ended", [True, False])
+def test_a_codex_answer_without_the_end_of_its_turn_says_so(fake, tmp_path, monkeypatch, ended):
+    events = [{"type": "thread.started", "thread_id": "test"},
+              {"type": "item.completed", "item": {"type": "agent_message", "text": "answer"}}]
+    if ended:
+        events.append({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})
+    monkeypatch.setenv("FAKE_CODEX_MODE", "scripted")
+    monkeypatch.setenv("FAKE_CODEX_EVENTS", json.dumps(events))
+    run_dir = runner.new_run_dir()
+    assert runner.run(request(tmp_path, runner="codex"), run_dir).status == "ok"
+    assert ("may be incomplete" in (run_dir / "result.md").read_text()) is not ended

@@ -10,7 +10,23 @@ Release notes with details: https://github.com/nayzo/stoker/releases
   crash no longer leaves them empty or missing, with the run's spend counted nowhere.
 - A damaged reservation file is dropped instead of stopping every command.
 - Several reviews of a commit started at the same moment no longer fail now and then: git worktrees are created and
-  removed one at a time. The user's overlay of a project is no longer missed when git fails to list the worktrees.
+  removed one at a time. The user's overlay of a project is no longer missed when git fails to list the worktrees,
+  however often.
+- A review snapshot is checked and removed in one step, and git is only told to force it for a repository with
+  submodules: a file changed while it waits is kept. `stoker worktree clean` keeps a work worktree that another
+  delegation is using or starting in.
+- The provider key is masked in the runner's error log even when a very long line cuts it in two.
+- Budget: a delegation reserves its worst case at the highest price of the model, as its final record already did. The
+  spend of a delegation cut short is kept when a new one gets the same process number. With `--ref`, the budget
+  warnings are shown again.
+- Work mode refuses `git fetch`, `pull`, `clone` and `submodule`. Files such as `secrets.json` cannot be read.
+- `stoker init` keeps a config created while it was waiting. With several Claude folders (`CLAUDE_CONFIG_DIR`),
+  uninstalling from one no longer touches the settings of another. A lock file that already existed is not emptied.
+- A report says so when the runner stopped before the end of its last step.
+- Before the setup, the session start says how to set stoker up instead of telling Claude to delegate. Without the
+  plugin, it no longer mentions `/stoker:review`, which only the plugin has.
+- Docs: the README example no longer sets a hard budget, which refused every profile without `max_tokens`; the example
+  config stays valid once its Codex lines are enabled; git 2.31 is listed as required.
 - Docs: the privacy page describes the instruction the session-start hook adds in proactive mode.
 
 ## 0.5.2

@@ -95,4 +95,4 @@ dots. Example for ids like `acme-pro-v4.1`:
 family_pattern = '^acme-(?P<family>[a-z]+)-v(?P<version>\d+(?:\.\d+)*)$'
 ```
 
-Ids without a dotted version (dates, codenames) cannot follow a family: pin them with `model`.
+Ids without a version number (dates, codenames) cannot follow a family: pin them with `model`.

@@ -28,9 +28,32 @@ def run_prompt(monkeypatch, capsys, payload="{}"):
     return capsys.readouterr().out
 
 
-def test_proactive_injects_context(monkeypatch, capsys):
+def test_nothing_is_delegated_before_the_setup(monkeypatch, capsys, tmp_path):
+    # Just installed: telling Claude to delegate would only make every delegation fail.
+    monkeypatch.setattr(eco, "state", lambda settings: eco.EcoState(True, "test", None, "forced"))
     out = run_start(monkeypatch, capsys)
-    assert out["hookSpecificOutput"] == {"hookEventName": "SessionStart", "additionalContext": hooks.PROACTIVE_CONTEXT}
+    assert "hookSpecificOutput" not in out and "`stoker init`" in out["systemMessage"]
+    assert run_prompt(monkeypatch, capsys) == ""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/stoker").write_text("")
+    monkeypatch.setenv("STOKER_PLUGIN_ROOT", str(tmp_path))
+    assert "/stoker:setup" in run_start(monkeypatch, capsys)["systemMessage"]
+
+
+def test_the_package_is_not_told_about_the_plugins_commands(set_mode, monkeypatch, capsys, tmp_path):
+    set_mode("proactive")
+    assert "/stoker:" not in run_start(monkeypatch, capsys)["hookSpecificOutput"]["additionalContext"]
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/stoker").write_text("")
+    monkeypatch.setenv("STOKER_PLUGIN_ROOT", str(tmp_path))
+    assert "/stoker:review" in run_start(monkeypatch, capsys)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_proactive_injects_context(set_mode, monkeypatch, capsys):
+    set_mode("proactive")
+    out = run_start(monkeypatch, capsys)
+    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+    assert out["hookSpecificOutput"]["additionalContext"].startswith("stoker is installed with proactive delegation.")
     assert "proactive delegation" in out["systemMessage"]
     assert out["suppressOutput"] is True
 
@@ -68,7 +91,8 @@ def test_project_overlay_off_applies_from_hook_cwd(tmp_path, monkeypatch, capsys
     assert run_prompt(monkeypatch, capsys, payload) == ""
 
 
-def test_bad_payload_falls_back_to_user_config(monkeypatch, capsys):
+def test_bad_payload_falls_back_to_user_config(set_mode, monkeypatch, capsys):
+    set_mode("proactive")
     assert "hookSpecificOutput" in run_start(monkeypatch, capsys, "not json")
 
 

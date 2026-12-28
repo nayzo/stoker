@@ -86,7 +86,7 @@ A profile whose `effort` is not in `efforts` is a configuration error.
 | `hard` | `true`: `--over-budget` is refused, and so is a profile without `max_tokens` |
 
 Before a delegation starts, stoker adds today's spend, the worst case of the delegations still running and its own
-worst case (`max_tokens` at the output price). Above a budget it refuses, unless `--over-budget` is passed and the
+worst case (`max_tokens` at the highest price of the model). Above a budget it refuses, unless `--over-budget` is passed and the
 budget is not hard. A profile without `max_tokens` reserves nothing, so the budget only stops the delegations after it:
 stoker warns, `stoker doctor` lists those profiles, and a hard budget refuses them. Long reviews can read millions of
 (mostly cached) tokens: set `max_tokens` from what your own runs use (`stoker cost`), not too low, or they stop halfway.

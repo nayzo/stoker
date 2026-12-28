@@ -1,7 +1,7 @@
 """Daily spend, from the runs of today plus what running delegations may still spend.
 
 Costs are estimates: tokens reported by OpenCode times the catalog prices, never the provider's invoice. Each running
-delegation reserves its worst case (`max_tokens` at the output price) in `<state dir>/current/<pid>.json`, so parallel
+delegation reserves its worst case (`max_tokens` at the highest price) in `<state dir>/current/<pid>.json`, so parallel
 delegations are counted before they spend.
 """
 
@@ -47,10 +47,7 @@ def worst_case_cost(max_tokens: int | None, info: ModelInfo) -> float | None:
 
 
 def worst_case(profile: Profile, info: ModelInfo) -> tuple[int | None, float | None]:
-    if profile.max_tokens is None:
-        return None, None
-    cost = None if info.output_price is None else profile.max_tokens * info.output_price / 1_000_000
-    return profile.max_tokens, cost
+    return profile.max_tokens, worst_case_cost(profile.max_tokens, info)
 
 
 def spent_today() -> tuple[int, float, bool]:
@@ -182,6 +179,20 @@ def running(reconcile: bool = True) -> list[dict]:
         elif reconcile:
             entries.append(data)  # its record could not be written: keep counting its reservation
     return entries
+
+
+def settle_own_number() -> bool:
+    """Before this process reserves anything: an entry under its number was left by a dead one that had the same number
+    (they start again after a reboot). Its spend is recorded, as for any dead delegation, not overwritten. False
+    when it cannot be."""
+    entry = _entry(os.getpid())
+    try:
+        if not _reconcile(json.loads(entry.read_text())):
+            return False
+        entry.unlink(missing_ok=True)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass  # none, or damaged
+    return True
 
 
 def _started_on(entry: dict, day: str) -> bool:
