@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 from stoker import budget, eco, paths
-from stoker.config import Config, load_config
+from stoker.config import Config, load_config, user_config_file
 
 GREEN, YELLOW, RED, DIM, RESET = "\033[32m", "\033[33m", "\033[31m", "\033[2m", "\033[0m"
 REACH_CACHE_S = 60
@@ -215,6 +215,11 @@ def session_start() -> int:
         root = install.plugin_root()
         if root is not None:
             install.refresh_statusline(root)
+        if not user_config_file().is_file():
+            setup = "/stoker:setup" if root is not None else "`stoker init`"
+            print(json.dumps({"systemMessage": f"stoker is installed but not set up yet: run {setup}.",
+                              "suppressOutput": True}))
+            return 0
         mode = config.delegation_mode
         state = eco.state(config.eco)
         if mode == "off":
@@ -229,7 +234,9 @@ def session_start() -> int:
             message = "stoker: economy mode automatic (it turns on when Claude's quota runs high). Force it: `! stoker eco on`"
         output: dict = {"systemMessage": " ".join(filter(None, (MODE_MESSAGES[mode], message))), "suppressOutput": True}
         if mode == "proactive":
-            output["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": PROACTIVE_CONTEXT}
+            # The slash commands come with the plugin only.
+            context = PROACTIVE_CONTEXT if root is not None else PROACTIVE_CONTEXT.replace(" (/stoker:review)", "")
+            output["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": context}
         print(json.dumps(output))
     except Exception:  # noqa: BLE001
         pass
@@ -242,7 +249,7 @@ def prompt_submit() -> int:
         if config is None:
             return 0
         state = eco.state(config.eco)
-        if state.active and config.delegation_mode != "off":
+        if state.active and config.delegation_mode != "off" and user_config_file().is_file():
             print(f"[stoker] ECONOMY MODE ON ({state.why}) until {eco.when(state.until)}: delegate with stoker everything "
                   "that can be delegated, medium reads included; verify only the findings that change a decision; "
                   "keep answers short. Decisions and verdicts stay with Claude.")

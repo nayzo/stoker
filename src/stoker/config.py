@@ -232,6 +232,23 @@ def main_checkout(path: Path) -> Path:
     for line in worktree_list(path):
         if line.startswith("worktree "):
             return Path(line.removeprefix("worktree "))
+    return _checkout_from_files(path)
+
+
+def _checkout_from_files(path: Path) -> Path:
+    """The same answer from git's own files, when git gives none: a linked worktree taken for a project of its own would
+    lose the restrictions the user set for the real one."""
+    for folder in (path, *path.parents):
+        entry = folder / ".git"
+        if entry.is_dir():
+            return folder
+        if entry.is_file():
+            try:
+                admin = folder / entry.read_text().strip().removeprefix("gitdir: ")
+                common = (admin / (admin / "commondir").read_text().strip()).resolve()
+            except (OSError, UnicodeDecodeError):
+                return folder
+            return common.parent if common.name == ".git" else common
     return path
 
 

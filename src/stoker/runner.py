@@ -145,17 +145,21 @@ def _stop(proc: subprocess.Popen | None) -> None:
             pass
 
 
-def _copy_redacted(source, target, clean) -> None:
+def _copy_redacted(source, target, clean, secret_length: int = 0) -> None:
     """Drain the runner's stderr continuously (an unread pipe could block it), redacted. A failing log file never stops
     the drain: the line is dropped, the pipe keeps emptying."""
-    written = 0
+    written, held = 0, ""
     try:
-        while line := source.readline(65536):  # pieces: one endless line is never held whole
+        while (line := source.readline(65536)) or held:  # pieces: one endless line is never held whole
             if written > MAX_STDERR:
+                held = ""
                 continue
             try:
-                # Redacted before the cap cuts anything: the limit applies to what is already clean.
-                text = clean(line)
+                # Redacted before the cap cuts anything: the limit applies to what is already clean. The end of a piece
+                # waits for the next one: the key could be cut in two.
+                text, held = clean(held + line), ""
+                if line and not line.endswith("\n") and secret_length > 1:
+                    text, held = text[:1 - secret_length], text[1 - secret_length:]
                 written += len(text)
                 target.write(text if written <= MAX_STDERR else f"\n[stoker: stderr over {MAX_STDERR} characters, rest not recorded]\n")
                 target.flush()
@@ -312,7 +316,8 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                                 stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                 errors="replace", start_new_session=True)
-        drain = threading.Thread(target=_copy_redacted, args=(proc.stderr, stderr_log, clean), daemon=True)
+        drain = threading.Thread(target=_copy_redacted, args=(proc.stderr, stderr_log, clean, len(secret or "")),
+                                 daemon=True)
         drain.start()
         if stdin_text is not None:
             threading.Thread(target=_feed, args=(proc.stdin, stdin_text), daemon=True).start()
@@ -411,6 +416,9 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
         cost = budget.estimate_cost(tokens, req.choice.info)
         try:
             cut_note = f"[stoker: answer over {MAX_ANSWER} characters, part of it was cut]\n\n" if answer_cut else ""
+            if status == "ok" and (open_steps or (adapter.usage_at_end and not metered and not unmeasured)):
+                cut_note += "[stoker: the runner stopped before the end of its last step, this answer may be incomplete]\n\n"
+                log("the runner stopped before the end of its last step: the answer may be incomplete")
             (run_dir / "result.md").write_text(cut_note + "\n\n".join(texts).strip() + "\n")
             meta.update({"status": status, "session_id": session_id, "duration_s": duration, "tokens": tokens,
                          "cost": cost})

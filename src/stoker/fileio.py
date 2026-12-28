@@ -70,7 +70,7 @@ def locked(path: Path):
             finally:
                 _held[key] -= 1
             return
-        with open(path.parent / f".{path.name}.lock", "w") as handle:
+        with open(path.parent / f".{path.name}.lock", "a") as handle:  # "a": never empties a file that was there
             fcntl.flock(handle, fcntl.LOCK_EX)
             _held[key] = 1
             try:

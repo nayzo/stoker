@@ -1,5 +1,7 @@
+import contextlib
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -689,3 +691,50 @@ def test_ref_resume_recreates_the_first_snapshot_path(setup, capsys):
         assert cli.main(_ref_args(repo, brief, "--ref", sha, "--session", first["session_id"])) == 0
         again = json.loads((_run_dir(capsys.readouterr().out) / "meta.json").read_text())
         assert again["worktree"] == first["worktree"]
+
+
+def test_budget_warnings_are_kept_with_a_ref(setup, capsys):
+    repo, brief = setup
+    sha = _commit(repo, "one")
+    cfg = paths.config_dir() / "config.toml"
+    cfg.write_text(cfg.read_text() + "[budget]\ndaily = 5.0\n")
+    for extra in ((), ("--ref", sha)):
+        assert cli.main(_ref_args(repo, brief, *extra)) == 0
+        out = capsys.readouterr()
+        assert "not bounded by the daily budget" in out.out + out.err
+
+
+def test_a_running_delegation_names_its_folder(setup, monkeypatch):
+    repo, brief = setup
+    seen = []
+    real = budget.reserve
+    monkeypatch.setattr(budget, "reserve", lambda pid, tokens, cost, meta=None: (seen.append(meta), real(pid, tokens, cost, meta)))
+    assert cli.main(_ref_args(repo, brief)) == 0
+    assert seen[0]["dir"] == str(repo.resolve())
+
+
+def test_a_folder_removed_before_the_admission_is_refused(setup, monkeypatch, capsys):
+    repo, brief = setup
+    real = budget.admission_lock
+
+    @contextlib.contextmanager
+    def cleaned_meanwhile():
+        with real():
+            shutil.rmtree(repo)
+            yield
+
+    monkeypatch.setattr(budget, "admission_lock", cleaned_meanwhile)
+    assert cli.main(_ref_args(repo, brief)) == 2
+    assert "no longer exists" in capsys.readouterr().err
+    assert budget.running() == [] and not list(paths.runs_dir().glob("*"))
+
+
+def test_an_earlier_spend_that_cannot_be_recorded_stops_the_admission(setup, monkeypatch, capsys):
+    # Going on would overwrite the only trace of it.
+    repo, brief = setup
+    budget.reserve(os.getpid(), 1000, 0.5, {"run_dir": str(repo)})
+    before = budget._entry(os.getpid()).read_text()
+    monkeypatch.setattr(budget, "_reconcile", lambda entry: False)
+    assert cli.main(_ref_args(repo, brief)) == 2
+    assert "could not be recorded" in capsys.readouterr().err
+    assert budget._entry(os.getpid()).read_text() == before

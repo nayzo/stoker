@@ -333,14 +333,20 @@ def handle(args: argparse.Namespace) -> int:
                             project_dir, warnings)
         # Admission is atomic: two delegations started together cannot both pass max_parallel or the budget.
         with budget.admission_lock():
+            if not project_dir.is_dir():  # `stoker worktree clean` takes the same lock
+                raise UsageError(f"--dir {project_dir} no longer exists")
+            if not budget.settle_own_number():
+                raise UsageError("the spend of an earlier delegation could not be recorded: check the disk of the state folder")
             if len(budget.running()) >= config.max_parallel:
                 raise UsageError(f"{config.max_parallel} delegations already running (max_parallel): wait for one to finish")
-            warnings += budget.check(config, profile, choice, over_budget=args.over_budget)
+            base_warnings += budget.check(config, profile, choice, over_budget=args.over_budget)
+            warnings = [*base_warnings, *file_warnings, *context_warnings]
             run_dir = runner.new_run_dir(title)
             worst_tokens, worst_cost = budget.worst_case(profile, choice.info)
             budget.reserve(os.getpid(), worst_tokens, worst_cost,
-                           {"run_dir": str(run_dir), "mode": args.mode, "profile": profile_name, "model": choice.model,
-                            "effort": choice.effort, "runner": runner_name, "started": time.time()})
+                           {"run_dir": str(run_dir), "dir": str(project_dir.resolve()), "mode": args.mode,
+                            "profile": profile_name, "model": choice.model, "effort": choice.effort,
+                            "runner": runner_name, "started": time.time()})
     except (UsageError, ConfigError, SelectionError, ProviderAuthError) as exc:
         _err(str(exc))
         _kept(created)

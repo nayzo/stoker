@@ -22,6 +22,7 @@ READ_RULES = {
     "**/.auth0/**": "deny", "**/auth.json": "deny", "**/.ssh/**": "deny", "**/.aws/**": "deny",
     "**/.credentials.json": "deny", "**/credentials": "deny", "**/credentials.*": "deny",
     "**/id_rsa*": "deny", "**/id_ed25519*": "deny", "*.secrets.*": "deny",
+    "*secrets.json": "deny", "*secrets.yml": "deny", "*secrets.yaml": "deny", "*secrets.toml": "deny",
 }
 
 REVIEW_ALLOW = (
@@ -39,6 +40,8 @@ WORK_DENY = (
     "*git*commit*", "*git*push*", "*git*reset*", "*git*rebase*", "*git*checkout*", "*git*switch*", "*git*clean*",
     "*git*stash*", "*git*worktree*", "*git*tag *", "*git*merge *", "*git*cherry-pick*", "*git*revert*", "*git*am *",
     "*git*update-ref*", "*git*config*", "*git*remote*", "*git*filter-branch*", "*git*replace*", "*git*notes*",
+    "*git fetch*", "*git pull*", "*git clone*", "*git submodule*",
+    "*git -* fetch*", "*git -* pull*", "*git -* clone*", "*git -* submodule*",
     "*git*branch*-d*", "*git*branch*-D*", "*git*branch*-m*", "*git*branch*-M*", "*git*branch*-f*",
     "*git*branch*--delete*", "*git*branch*--move*", "*git*branch*--force*", "*git -C*", "*git -c *",
     "*git*--git-dir*", "*git*--work-tree*", "*gh *", "*rm -r*", "*rm -fr*", "*rm -Rf*", "*rm -f /*", "*sudo*",

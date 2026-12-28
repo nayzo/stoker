@@ -33,6 +33,18 @@ def test_example_config_loads():
     assert cfg.profiles["critical"].on_missing == "fail"
 
 
+def test_example_config_loads_with_its_optional_lines():
+    text = re.sub(r"(?m)^# (?=\[|[a-z_]+ = )", "", (ROOT / "examples/config.toml").read_text())
+    cfg = load_config(None, user_text=text)
+    assert cfg.profiles["code"].runner == "codex" and cfg.profiles["code"].max_tokens == 400000
+
+
+def test_readme_config_refuses_no_profile():
+    example = next(block for block in re.findall(r"```toml\n(.*?)```", (ROOT / "README.md").read_text(), re.S) if "[budget]" in block)
+    cfg = load_config(None, user_text=example)
+    assert not cfg.hard_daily_budget or all(profile.max_tokens for profile in cfg.profiles.values())
+
+
 def test_no_em_dash_or_personal_path():
     personal = re.compile(r"/home/[a-z]|/Users/[A-Za-z]")
     for path in files():

@@ -6,10 +6,11 @@
   passed with `--attach`, and whatever the delegate reads while it works: project files, this project's memory notes
   and your `review_dirs` in review mode (secret-looking files are refused under OpenCode; Codex can read any of your
   files). The provider is the one you configure; stoker has no server of its own and no telemetry.
-- **Other network calls**, all to your provider: its model list and prices (`/v1/models`, `/model/info` for LiteLLM,
+- **Other network calls** of stoker, all to your provider: its model list and prices (`/v1/models`, `/model/info` for LiteLLM,
   `/api/tags` for Ollama), cached 24 hours (`catalog_ttl_hours`); with `stoker doctor --probe MODEL` only, a few tiny
   test requests that check which parameters the model accepts; and, from the status line, a TCP connection to the
-  provider's host at most once a minute to show whether it is reachable. Nothing is sent in that check.
+  provider's host at most once a minute to show whether it is reachable. Nothing is sent in that check. In review
+  mode, a delegate may also read a pull request from GitHub with your `gh` (`gh pr view`, `diff`, `list`, `checks`).
 - **Read from your machine:** your provider key from the environment or `~/.config/stoker/.env`. Of the variables in
   that file, only the key is passed to the runner. Your shell environment is passed as is, except the provider key,
   which Codex on a ChatGPT subscription never gets. Also Claude Code's quota from its status line input, and its

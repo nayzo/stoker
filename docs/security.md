@@ -35,7 +35,7 @@ flowchart LR
   are your explicit choice.
 - **Admission is atomic**: a lock makes "check `max_parallel` and the budget, then reserve" one step across processes.
 - **Work mode** runs only in a linked git worktree, never the main checkout. It denies commit, push, reset, rebase,
-  checkout, stash, git config, `git -C`, inline interpreters (`bash -c`, `python -c`...), `gh`, network clients, cloud
+  checkout, stash, fetch, pull, clone, git config, `git -C`, inline interpreters (`bash -c`, `python -c`...), `gh`, network clients, cloud
   CLIs, secret-looking paths, `opencode` and `stoker` (no nested delegation).
 - **A repository cannot change the rules at all.** Your own `review_allow` is the one setting that widens them: each
   command you add there is allowed in review mode, so never add one that runs project code (`make`, `npm run`...).

@@ -22,8 +22,8 @@ Ollama. Mix them: a cheap model to explore, a strong one to review.
 
 ## Install
 
-You need Claude Code, Python 3.11+, macOS, Linux or WSL, and either OpenCode 1.19+ with an OpenAI-compatible provider
-(LiteLLM, OpenRouter, OpenAI, Ollama...) or Codex CLI (a provider or your ChatGPT subscription). See
+You need Claude Code, Python 3.11+, git 2.31+, macOS, Linux or WSL, and either OpenCode 1.19+ with an OpenAI-compatible
+provider (LiteLLM, OpenRouter, OpenAI, Ollama...) or Codex CLI (a provider or your ChatGPT subscription). See
 [providers](docs/providers.md) for each one.
 
 **1. Put your provider key in a private file**, not in the chat (skip it for Ollama or ChatGPT):
@@ -65,7 +65,7 @@ opinion. It prints a `tail -f` line to follow the run, then gives its verdict. Y
 >
 > write the missing tests for src/billing in a worktree, with stoker
 
-Say "without stoker" to keep a request in Claude. To delegate only when asked, or never:
+Say "without stoker" to keep a request in Claude. To delegate only when you ask or in economy mode, or never on its own:
 `stoker config set delegation.mode on-demand` (or `off`).
 
 Reviews read a temporary worktree of the commit, so you keep working on your branch meanwhile. Work runs in a new
@@ -99,8 +99,7 @@ base_url = "https://llm-gateway.example.com"
 key_env = "MY_PROVIDER_KEY"         # the variable's name, never the key
 
 [budget]
-daily = 10.0
-hard = true
+daily = 10.0                        # past it, a delegation is refused unless you say otherwise
 
 [profiles.review]
 family = "pro"                      # newest "pro" model, never a pricier one
@@ -141,9 +140,9 @@ sequenceDiagram
 
 ## Safety
 
-`review` mode is read-only. `work` mode edits only in a linked git worktree and can't commit, push or reach the
-network, but it isn't a sandbox: Claude reviews the whole diff. Your key never shows up in the chat or the logs, and
-stoker talks only to your provider, with no telemetry.
+`review` mode is read-only. `work` mode edits only in a linked git worktree and is refused commits, pushes and network
+commands, but it isn't a sandbox: Claude reviews the whole diff. Your key never shows up in the chat or the logs, and
+stoker itself talks only to your provider, with no telemetry.
 
 Read [security](docs/security.md) before relying on it, and [privacy](docs/privacy.md) for what is sent and kept.
 
