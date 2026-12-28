@@ -2,7 +2,9 @@
 
 Release notes with details: https://github.com/nayzo/stoker/releases
 
-## Unreleased
+## 0.6.0
+
+A new name, and the fixes of a full audit.
 
 - New name: tandem is now stoker, everywhere (plugin, command, skill, package, folders, variables). Nothing is taken over
   from an installation of tandem. The notes below use the new name.
