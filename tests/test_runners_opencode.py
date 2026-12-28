@@ -1,12 +1,12 @@
 import pytest
 from pathlib import Path
 
-from tandem import runner
-from tandem.catalog import ModelInfo
-from tandem.config import load_config
-from tandem.runners import get
-from tandem.runners.base import Action, Started, StepFinished, Text, Tokens
-from tandem.selection import Choice
+from stoker import runner
+from stoker.catalog import ModelInfo
+from stoker.config import load_config
+from stoker.runners import get
+from stoker.runners.base import Action, Started, StepFinished, Text, Tokens
+from stoker.selection import Choice
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 OC = get("opencode")
@@ -47,8 +47,8 @@ def test_command_unchanged(tmp_path):
     run_dir = tmp_path / "run"
     req = request(tmp_path, attachments=[Path("/x/a.md")], session="ses_9")
     cmd = OC.command(req, run_dir)
-    assert cmd[1:] == ["run", "--agent", "tandem-review", "--model", "tandem/vendor-6.2-pro", "--format", "json",
-                       "--dir", str(tmp_path), "--title", "tandem: T", "--session", "ses_9", "--file", "/x/a.md",
+    assert cmd[1:] == ["run", "--agent", "stoker-review", "--model", "stoker/vendor-6.2-pro", "--format", "json",
+                       "--dir", str(tmp_path), "--title", "stoker: T", "--session", "ses_9", "--file", "/x/a.md",
                        "--file", str(run_dir / "brief.md"), "--", "Follow the instructions in the attached brief.md."]
     assert OC.stdin(req, run_dir) is None
     assert OC.env(req, run_dir)["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
@@ -56,6 +56,6 @@ def test_command_unchanged(tmp_path):
 
 @pytest.mark.parametrize("tokens", [{"total": 1000, "input": 1}, {"output": 5}, {"input": 3, "cache": {"read": 1}}])
 def test_partial_step_usage_is_not_a_measurement(tokens):
-    from tandem.runners.base import Tokens as T
+    from stoker.runners.base import Tokens as T
     updates = OC.parse({"type": "step_finish", "sessionID": "s", "part": {"tokens": tokens}})
     assert not any(isinstance(update, T) for update in updates)

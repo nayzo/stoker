@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from tandem.context import attachments, is_linked_worktree
-from tandem.prompts import preamble
+from stoker.context import attachments, is_linked_worktree
+from stoker.prompts import preamble
 
 
 def repo(tmp_path):
@@ -57,12 +57,12 @@ def test_repo_files_pointing_outside_are_ignored(tmp_path):
 
 
 def test_context_link_outside_never_read(tmp_path):
-    from tandem.config import project_context
+    from stoker.config import project_context
     path = repo(tmp_path)
     secret = tmp_path / "key.txt"
     secret.write_text("sk-outside")
-    (path / ".tandem").mkdir()
-    (path / ".tandem/context.md").symlink_to(secret)
+    (path / ".stoker").mkdir()
+    (path / ".stoker/context.md").symlink_to(secret)
     text, warnings = project_context(path)
     assert "sk-outside" not in text and warnings
 
@@ -82,11 +82,11 @@ def test_always_attach_missing_file_is_a_warning(tmp_path):
 
 
 def test_repo_context_never_reads_git_metadata(tmp_path):
-    from tandem.config import repo_file
+    from stoker.config import repo_file
     path = repo(tmp_path)
-    (path / ".tandem").mkdir()
-    (path / ".tandem" / "context.md").symlink_to(path / ".git" / "config")
-    target, warning = repo_file(path / ".tandem" / "context.md", path)
+    (path / ".stoker").mkdir()
+    (path / ".stoker" / "context.md").symlink_to(path / ".git" / "config")
+    target, warning = repo_file(path / ".stoker" / "context.md", path)
     assert target is None and ".git" in warning
 
 
@@ -109,24 +109,24 @@ def test_always_attach_must_be_absolute_or_home(tmp_path, monkeypatch):
 
 
 def test_non_utf8_context_is_read_with_a_warning(tmp_path):
-    from tandem.config import project_context
+    from stoker.config import project_context
     path = repo(tmp_path)
-    (path / ".tandem").mkdir()
-    (path / ".tandem" / "context.md").write_bytes(b"caf\xe9 rules")
+    (path / ".stoker").mkdir()
+    (path / ".stoker" / "context.md").write_bytes(b"caf\xe9 rules")
     text, warnings = project_context(path)
     assert "caf" in text and any("UTF-8" in w for w in warnings)
 
 
 @pytest.mark.parametrize("target", ["config/production.env", "config/app.secrets.json", "deploy/.aws/config", "keys/server.key"])
 def test_links_to_secrets_inside_the_repository_are_never_read(tmp_path, target):
-    """The same names OpenCode's permissions refuse: tandem reads these files itself, before those permissions apply."""
-    from tandem.config import project_context
+    """The same names OpenCode's permissions refuse: stoker reads these files itself, before those permissions apply."""
+    from stoker.config import project_context
     path = repo(tmp_path)
     secret = path / target
     secret.parent.mkdir(parents=True, exist_ok=True)
     secret.write_text("sk-inside")
-    (path / ".tandem").mkdir()
-    (path / ".tandem/context.md").symlink_to(secret)
+    (path / ".stoker").mkdir()
+    (path / ".stoker/context.md").symlink_to(secret)
     (path / "AGENTS.md").symlink_to(secret)
     text, warnings = project_context(path)
     assert "sk-inside" not in text and warnings
@@ -142,11 +142,11 @@ def test_a_repository_whose_name_looks_secret_still_gets_its_files(tmp_path):
 
 
 def test_an_oversized_context_file_is_left_out_with_a_warning(tmp_path, monkeypatch):
-    from tandem import config as config_module
-    from tandem.config import project_context
+    from stoker import config as config_module
+    from stoker.config import project_context
     monkeypatch.setattr(config_module, "MAX_CONTEXT_FILE", 1000)
     path = repo(tmp_path)
-    (path / ".tandem").mkdir()
-    (path / ".tandem" / "context.md").write_text("r" * 5000)
+    (path / ".stoker").mkdir()
+    (path / ".stoker" / "context.md").write_text("r" * 5000)
     text, warnings = project_context(path)
     assert "r" not in text and any("larger than" in w for w in warnings)  # never cut: a key could straddle the cut

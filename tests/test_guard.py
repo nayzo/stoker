@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-GUARD = Path(__file__).parent.parent / "src" / "tandem" / "guard.py"
+GUARD = Path(__file__).parent.parent / "src" / "stoker" / "guard.py"
 
 MIDDLE = """
 import subprocess, sys, time
@@ -27,7 +27,7 @@ def _gone(pid, within=8.0):
     return False
 
 
-def test_runner_and_its_children_stop_when_tandem_is_killed(tmp_path):
+def test_runner_and_its_children_stop_when_stoker_is_killed(tmp_path):
     pidfile = tmp_path / "child.pid"
     middle = subprocess.Popen([sys.executable, "-c", MIDDLE, str(GUARD), str(pidfile)], stdout=subprocess.PIPE, text=True)
     guard_pid = int(middle.stdout.readline())
@@ -36,10 +36,10 @@ def test_runner_and_its_children_stop_when_tandem_is_killed(tmp_path):
             break
         time.sleep(0.1)
     child = int(pidfile.read_text())
-    middle.send_signal(signal.SIGKILL)  # tandem disappears without running any cleanup
+    middle.send_signal(signal.SIGKILL)  # stoker disappears without running any cleanup
     middle.wait()
     try:
-        assert _gone(child), "the runner's child kept running after tandem died"
+        assert _gone(child), "the runner's child kept running after stoker died"
         assert _gone(guard_pid)
     finally:
         for pid in (child, guard_pid):
@@ -54,7 +54,7 @@ def test_guard_passes_the_exit_code_through():
     assert done.returncode == 7
 
 
-def test_children_stop_even_when_the_runner_exits_after_tandem_died(tmp_path):
+def test_children_stop_even_when_the_runner_exits_after_stoker_died(tmp_path):
     pidfile = tmp_path / "child.pid"
     middle_src = MIDDLE.replace("; wait", "; sleep 0.4")
     middle = subprocess.Popen([sys.executable, "-c", middle_src, str(GUARD), str(pidfile)], stdout=subprocess.PIPE, text=True)
@@ -67,7 +67,7 @@ def test_children_stop_even_when_the_runner_exits_after_tandem_died(tmp_path):
     middle.send_signal(signal.SIGKILL)
     middle.wait()
     try:
-        assert _gone(child), "a child of the runner outlived tandem and the runner"
+        assert _gone(child), "a child of the runner outlived stoker and the runner"
     finally:
         for pid in (child, guard_pid):
             try:

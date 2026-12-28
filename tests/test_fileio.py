@@ -1,7 +1,7 @@
 import os
 import threading
 
-from tandem import fileio
+from stoker import fileio
 
 
 def test_atomic_write_keeps_mode_and_leaves_no_temp(tmp_path):
@@ -34,7 +34,7 @@ def test_updates_under_lock_lose_nothing(tmp_path):
 
 
 def test_two_backups_in_the_same_second_do_not_collide(tmp_path, monkeypatch):
-    from tandem import install
+    from stoker import install
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     settings = tmp_path / "settings.json"
     settings.write_text("{}")
@@ -64,7 +64,7 @@ def test_locked_is_reentrant_in_one_process(tmp_path):
 
 def test_two_settings_transactions_lose_nothing(tmp_path, monkeypatch):
     import json
-    from tandem import install
+    from stoker import install
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
 
     @install._transaction

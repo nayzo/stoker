@@ -2,8 +2,8 @@ import json
 import time
 from datetime import datetime
 
-from tandem import cli, paths, reports
-from tandem.catalog import Catalog, ModelInfo
+from stoker import cli, paths, reports
+from stoker.catalog import Catalog, ModelInfo
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 
@@ -119,7 +119,7 @@ def test_profiles_on_subscription_resolve_without_catalog(capsys):
 
 def test_cost_counts_the_assumed_amount_of_interrupted_runs(capsys):
     import json
-    from tandem import paths
+    from stoker import paths
     from datetime import datetime
     run = paths.runs_dir() / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-1-abcdef")
     run.mkdir(parents=True)

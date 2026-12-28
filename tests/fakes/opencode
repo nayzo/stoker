@@ -18,20 +18,20 @@ if mode == "scripted":
 if mode == "silent":
     time.sleep(30); sys.exit(0)
 if mode == "leak":
-    key = os.environ.get("TANDEM_TEST_KEY", "")
+    key = os.environ.get("STOKER_TEST_KEY", "")
     print("debug key=" + key, file=sys.stderr, flush=True)
     emit({"type": "step_start", "sessionID": "ses_leak", "part": {"echo": key}})
     emit({"type": "text", "sessionID": "ses_leak", "part": {"text": "the key is " + key}})
     sys.exit(0)
 if mode == "leak-cut":
-    key = os.environ.get("TANDEM_TEST_KEY", "")
+    key = os.environ.get("STOKER_TEST_KEY", "")
     emit({"type": "step_start", "sessionID": "ses_leak"})
     # the key straddles the cuts of the live log: 100 characters for answers, 140 for tool targets
     emit({"type": "tool_use", "sessionID": "ses_leak", "part": {"tool": "read", "state": {"status": "completed", "input": {"filePath": "/" + "a" * 125 + key}}}})
     emit({"type": "text", "sessionID": "ses_leak", "part": {"text": "x" * 85 + key}})
     sys.exit(0)
 if mode == "leak-escaped":
-    key = os.environ.get("TANDEM_TEST_KEY", "")
+    key = os.environ.get("STOKER_TEST_KEY", "")
     emit({"type": "step_start", "sessionID": "ses_leak"})
     # every character escaped: the raw line never holds the key, the decoded text does
     escaped = "".join(f"\\u{ord(c):04x}" for c in key)
@@ -41,7 +41,7 @@ if mode == "bad-stderr":
     # invalid UTF-8, then more than a pipe holds: the run blocks unless stderr keeps draining
     sys.stderr.buffer.write(b"\xff\xfe broken\n" + b"y" * 200_000 + b"\n"); sys.stderr.flush()
 if mode == "leak-truncated":
-    key = os.environ.get("TANDEM_TEST_KEY", "")
+    key = os.environ.get("STOKER_TEST_KEY", "")
     emit({"type": "step_start", "sessionID": "ses_leak"})
     escaped = "".join(f"\\u{ord(c):04x}" for c in key)
     print('{"type": "text", "part": {"text": "' + escaped, flush=True)  # cut mid-line: not valid JSON

@@ -2,8 +2,8 @@ import builtins
 
 import pytest
 
-from tandem import cli, configure
-from tandem.config import ConfigError, load_config, user_config_file
+from stoker import cli, configure
+from stoker.config import ConfigError, load_config, user_config_file
 
 BASE = ('# my comment\nreport_language = "fr"\n\n[provider]\npreset = "litellm"\nbase_url = "https://gw.example.test"\n'
         'key_env = "K"\n\n[profiles.code]\nfamily = "mid"   # keep me\n\n[profiles.review]\nfamily = "pro"\n')
@@ -102,7 +102,7 @@ def test_apply_restores_on_value_error():
 
 def test_invalid_candidate_is_never_visible_during_validation(monkeypatch):
     path = write()
-    from tandem import fileio
+    from stoker import fileio
     real_write = fileio.atomic_write
     observed = []
     def observe(path, text):

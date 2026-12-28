@@ -5,11 +5,11 @@ from datetime import datetime
 
 import pytest
 
-from tandem import budget, paths
-from tandem.budget import BudgetExceeded, check, estimate_cost, reserve, release, reserved, spent_today
-from tandem.catalog import ModelInfo
-from tandem.config import load_config
-from tandem.selection import Choice
+from stoker import budget, paths
+from stoker.budget import BudgetExceeded, check, estimate_cost, reserve, release, reserved, spent_today
+from stoker.catalog import ModelInfo
+from stoker.config import load_config
+from stoker.selection import Choice
 
 PRO = ModelInfo("vendor-6.2-pro", "pro", (6, 2), 2.0, 10.0, True, 900000)
 UNPRICED = ModelInfo("vendor-7-pro", "pro", (7,), None, None, True, 900000)
@@ -137,7 +137,7 @@ def test_check_no_price_warning_for_subscription():
 
 def test_killed_delegation_keeps_its_reserved_cost(monkeypatch):
     import json
-    from tandem import budget, paths
+    from stoker import budget, paths
     run_dir = paths.runs_dir() / "20991231-000000-999-abcdef"
     run_dir.mkdir(parents=True)
     budget.reserve(424242, 5000, 1.25, {"run_dir": str(run_dir), "model": "m", "profile": "review"})
@@ -150,7 +150,7 @@ def test_killed_delegation_keeps_its_reserved_cost(monkeypatch):
 
 def test_release_waits_for_the_admission_lock():
     import threading, time as _time
-    from tandem import budget
+    from stoker import budget
     budget.reserve(1, 10, 0.1)
     done = []
     with budget.admission_lock():
@@ -163,8 +163,8 @@ def test_release_waits_for_the_admission_lock():
 
 
 def test_a_run_that_dies_between_the_two_reads_is_counted_once(monkeypatch):
-    from tandem import budget, paths
-    from tandem.config import load_config
+    from stoker import budget, paths
+    from stoker.config import load_config
     run_dir = paths.runs_dir() / "20991231-000001-998-abcdef"
     run_dir.mkdir(parents=True)
     budget.reserve(434343, 100, 2.0, {"run_dir": str(run_dir)})
@@ -185,7 +185,7 @@ def test_a_run_that_dies_between_the_two_reads_is_counted_once(monkeypatch):
 
 def test_a_finished_run_waiting_for_release_is_not_counted_twice():
     import json
-    from tandem import budget, paths
+    from stoker import budget, paths
     run_dir = paths.runs_dir() / "20991231-000002-997-abcdef"
     run_dir.mkdir(parents=True)
     (run_dir / "meta.json").write_text(json.dumps({"status": "ok", "cost": 2.0}))
@@ -194,7 +194,7 @@ def test_a_finished_run_waiting_for_release_is_not_counted_twice():
 
 
 def test_reconcile_keeps_the_reservation_when_it_cannot_write(monkeypatch):
-    from tandem import budget, paths
+    from stoker import budget, paths
     run_dir = paths.runs_dir() / "20991231-000003-996-abcdef"
     run_dir.mkdir(parents=True)
     budget.reserve(454545, 10, 1.0, {"run_dir": str(run_dir)})
@@ -205,7 +205,7 @@ def test_reconcile_keeps_the_reservation_when_it_cannot_write(monkeypatch):
 
 
 def test_running_without_reconcile_touches_nothing(monkeypatch):
-    from tandem import budget, paths
+    from stoker import budget, paths
     budget.reserve(464646, 10, 1.0, {})
     monkeypatch.setattr(budget, "_alive", lambda pid: False)
     assert budget.running(reconcile=False) == []
@@ -214,10 +214,10 @@ def test_running_without_reconcile_touches_nothing(monkeypatch):
 
 def test_check_counts_a_run_whose_report_appears_between_the_two_reads(monkeypatch):
     import json
-    from tandem import budget, paths
-    from tandem.config import load_config
-    from tandem.catalog import ModelInfo
-    from tandem.selection import Choice
+    from stoker import budget, paths
+    from stoker.config import load_config
+    from stoker.catalog import ModelInfo
+    from stoker.selection import Choice
     cfg = paths.config_dir() / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text('[provider]\npreset = "none"\n[budget]\ndaily = 2.5\n[profiles.review]\nmax_tokens = 1000\n')
@@ -240,7 +240,7 @@ def test_check_counts_a_run_whose_report_appears_between_the_two_reads(monkeypat
 
 
 def test_a_dead_run_whose_record_cannot_be_written_stays_counted(monkeypatch):
-    from tandem import budget, paths
+    from stoker import budget, paths
     run_dir = paths.runs_dir() / "20991231-000005-994-abcdef"
     run_dir.mkdir(parents=True)
     budget.reserve(474747, 10, 1.0, {"run_dir": str(run_dir)})
