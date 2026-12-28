@@ -217,9 +217,19 @@ def _git(path: Path, *args: str) -> str:
         return ""
 
 
+def worktree_list(path: Path) -> list[str]:
+    """`git worktree list`, asked again when git fails, as it does now and then while a worktree is being created. No
+    lock: a hook must not wait for a checkout, and a dry run writes nothing."""
+    for _ in range(3):
+        lines = _git(path, "worktree", "list", "--porcelain").splitlines()
+        if lines:
+            return lines
+    return []
+
+
 def main_checkout(path: Path) -> Path:
     """The main working tree of the repository containing `path` (the path itself outside git)."""
-    for line in _git(path, "worktree", "list", "--porcelain").splitlines():
+    for line in worktree_list(path):
         if line.startswith("worktree "):
             return Path(line.removeprefix("worktree "))
     return path

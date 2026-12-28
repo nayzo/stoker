@@ -9,6 +9,8 @@ Release notes with details: https://github.com/nayzo/stoker/releases
 - A delegation's final record and its budget reservation are synced to disk, with the folders that hold them: a machine
   crash no longer leaves them empty or missing, with the run's spend counted nowhere.
 - A damaged reservation file is dropped instead of stopping every command.
+- Several reviews of a commit started at the same moment no longer fail now and then: git worktrees are created and
+  removed one at a time. The user's overlay of a project is no longer missed when git fails to list the worktrees.
 - Docs: the privacy page describes the instruction the session-start hook adds in proactive mode.
 
 ## 0.5.2
