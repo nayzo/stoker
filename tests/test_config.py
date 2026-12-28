@@ -115,6 +115,13 @@ def test_overlay_replace_marker_replaces_repo_context(tmp_path):
     assert text.index("team context") < text.index("my addition")
 
 
+def test_main_checkout_survives_a_git_failure(tmp_path, monkeypatch):
+    # git fails now and then while another worktree is being created: the project's own rules would be skipped.
+    answers = ["", f"worktree {tmp_path}/shop\nHEAD 1\n\nworktree {tmp_path}/wt\n"]
+    monkeypatch.setattr(config, "_git", lambda *args: answers.pop(0))
+    assert config.main_checkout(tmp_path / "wt") == tmp_path / "shop"
+
+
 def test_project_name_uses_main_checkout_and_mapping(tmp_path):
     repo = git_repo(tmp_path / "shop")
     subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "init"], check=True,

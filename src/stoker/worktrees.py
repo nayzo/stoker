@@ -7,6 +7,7 @@ sure nothing of the user's would be lost.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shlex
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from stoker import paths
+from stoker.config import worktree_list
 from stoker.fileio import atomic_write, locked
 
 # Never run the repository's hooks or fsmonitor on a checkout stoker makes: a review must not execute project code.
@@ -45,9 +47,13 @@ def parse_template(text: str) -> list[str]:
 
 
 def _git(repo: Path, *args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+    # Worktrees are created and removed one at a time, between processes too: git reads the admin folder of every
+    # worktree, and fails on one that another command is still creating or removing.
+    alone = locked(paths.state_dir() / "worktree-git") if args[0] == "worktree" else contextlib.nullcontext()
     try:
-        return subprocess.run([*GIT, "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout,
-                              check=False)
+        with alone:
+            return subprocess.run([*GIT, "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout,
+                                  check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return subprocess.CompletedProcess(args, 1, "", f"git did not run ({type(exc).__name__})")
 
@@ -131,8 +137,7 @@ def _stamp_and_record(repo: Path, path: Path, kind: str, **extra: Any) -> None:
 def is_ours(record: dict[str, Any]) -> bool:
     """The recorded worktree is still the one stoker made: listed by its repository and carrying our token."""
     path = Path(record["path"])
-    listed = _out(Path(record["repo"]), "worktree", "list", "--porcelain") or ""
-    if f"worktree {path}" not in listed.splitlines():
+    if f"worktree {path}" not in worktree_list(Path(record["repo"])):
         return False
     admin = _admin_dir(path)
     try:
@@ -168,7 +173,7 @@ def add_detached(repo: Path, commit: str, path: Path) -> Path:
 
 def _find_branch(repo: Path, branch: str) -> Path | None:
     current: Path | None = None
-    for line in (_out(repo, "worktree", "list", "--porcelain") or "").splitlines():
+    for line in worktree_list(repo):
         if line.startswith("worktree "):
             current = Path(line.removeprefix("worktree "))
         elif line == f"branch refs/heads/{branch}" and current is not None:

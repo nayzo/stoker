@@ -1,6 +1,7 @@
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -70,6 +71,43 @@ def test_parallel_records_are_all_kept(repo):
     for t in threads:
         t.join()
     assert len(worktrees.records()) == 4
+
+
+def test_clean_dry_run_writes_nothing(repo):
+    path = worktrees.add_detached(repo, worktrees.resolve_commit(repo, "HEAD"), worktrees.review_path("r1"))
+    state = worktrees.paths.state_dir()
+    for lock in state.glob(".*.lock"):
+        lock.unlink()
+    before = sorted(p.name for p in state.iterdir())
+    assert worktrees.clean(dry_run=True) == [(str(path), "would remove")]
+    assert sorted(p.name for p in state.iterdir()) == before
+
+
+def test_worktree_commands_never_overlap(repo, monkeypatch):
+    # git reads the admin folder of every worktree: one still being created makes the command fail, now and then.
+    commit = worktrees.resolve_commit(repo, "HEAD")
+    real, active, overlaps = subprocess.run, [], []
+
+    def slow(argv, **options):
+        if "worktree" not in argv or "list" in argv:
+            return real(argv, **options)
+        active.append(argv)
+        overlaps.append(len(active) > 1)
+        time.sleep(0.03)
+        try:
+            return real(argv, **options)
+        finally:
+            active.remove(argv)
+
+    monkeypatch.setattr(worktrees.subprocess, "run", slow)
+    threads = [threading.Thread(target=lambda i=i: worktrees.remove(
+        worktrees.add_detached(repo, commit, worktrees.review_path(f"r{i}")))) for i in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(overlaps) == 8 and not any(overlaps)  # add and remove, four times
+    assert worktrees.records() == []
 
 
 def test_add_branch_git(repo):
