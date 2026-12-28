@@ -15,6 +15,10 @@ Claude is good at deciding and expensive at reading. stoker lets Claude Code han
 [OpenCode](https://opencode.ai) or [Codex CLI](https://github.com/openai/codex). Claude reads the report and decides.
 The delegate never commits, and runs stay within your budget.
 
+![/stoker:review on a branch: the delegate reviews the code, Claude tries the edge cases itself, then gives a verdict](docs/assets/demo.gif)
+
+<sub>A real review, replayed with the waiting time shortened: [the code, the verdict and the full report](docs/example-review.md).</sub>
+
 On a tandem, the stoker is the rider at the back: the one who pedals and does not steer. That is the delegate's job.
 
 It works with any model your provider serves: GPT, Gemini, GLM, DeepSeek, Qwen, Kimi, or a local model through
