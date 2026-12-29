@@ -2,6 +2,11 @@
 
 Release notes with details: https://github.com/nayzo/stoker/releases
 
+## 0.6.2
+
+- macOS: a delegation no longer ends now and then in an internal error, without its report, when stoker stops its
+  runner.
+
 ## 0.6.1
 
 A provider out of budget is recognized, and the docs are easier to read.
