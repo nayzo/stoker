@@ -16,6 +16,6 @@ labels: bug
 - Runner and version (OpenCode or Codex):
 - Provider preset (`litellm`, `openrouter`, `openai`, `ollama`, `custom`, `none`):
 
-**`stoker doctor` output**
+**`stoker doctor` output** (`! stoker doctor` in Claude Code)
 
 Remove any URL, host or name you do not want public. stoker never prints your key, but check before you paste.

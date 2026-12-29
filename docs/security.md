@@ -2,115 +2,112 @@
 
 stoker lowers risk; it does not remove it. Read this before relying on it.
 
-```mermaid
-flowchart LR
-    subgraph review[review mode]
-        R1[any checkout] --> R2[read files, grep,<br/>read-only git and gh pr]
-        R2 -. denied .-> R3[edits, web, sub-agents,<br/>secrets, other tools]
-    end
-    subgraph work[work mode]
-        W1[linked git worktree only] --> W2[edit, run tests,<br/>git add]
-        W2 -. denied .-> W3[commit, push, reset, network,<br/>secrets, nested delegation]
-    end
-    review --> REP[report to Claude]
-    note[Codex adds an OS sandbox: review cannot write anywhere,<br/>work writes only in the worktree, no network in both]
-    work --> DIFF[Claude reviews the whole diff<br/>and commits]
-```
+| | Review mode | Work mode |
+| --- | --- | --- |
+| Runs in | any checkout | a linked git worktree only |
+| Can | read files, search, read-only `git` and `gh pr` | edit, run tests, `git add` |
+| Is denied | edits, web, sub-agents, secrets, other tools | commit, push, reset, network, secrets, nested delegation |
+| Ends with | a report to Claude | Claude reviewing the whole diff, then committing |
+
+These are OpenCode's rules. A profile on Codex runs in Codex's own sandbox instead: see [Codex](#codex).
 
 ## What is enforced
 
-- **Per-run OpenCode config.** Every delegation gets `OPENCODE_CONFIG_CONTENT` with stoker's agents and
-  `OPENCODE_DISABLE_PROJECT_CONFIG=1`. Without the second variable, a repository's own `opencode.json` could add
-  permission rules to stoker's agents (verified on OpenCode 1.19). Your global OpenCode config is still merged:
-  a delegation refuses to start while it sets anything on `stoker-review` or `stoker-work`.
-- **Review mode** denies every tool not listed (including future MCP tools), edits, the web and sub-agents. The shell
-  is limited to read-only `git` and `gh pr` commands, with redirections, output options and secret-looking paths
-  denied after the allowed prefixes, and diff or merge tools that run a program (`difftool`, `mergetool`, `--tool`)
-  denied. Outside the project, reads are limited to your `review_dirs` and Claude's memory for this project only,
-  never another project's. File reads refuse `.env`, keys and credential files. Git runs with
-  `GIT_OPTIONAL_LOCKS=0`, fsmonitor off and hooks off, so `git status` does not rewrite the index.
+### Every delegation
+
+- **Admission is atomic.** A lock makes "check `max_parallel` and the budget, then reserve" one step across processes.
+- **A repository cannot change the rules.** It can only share context. Only your own config widens them:
+  `review_dirs` opens more folders, `review_allow` more commands. Never add one that runs project code (`make`,
+  `npm run`...).
 - **Files stoker reads itself** (`.stoker/context.md`, `AGENTS.md`, `CLAUDE.md`) are used only when their real target
-  stays in the repository and outside `.git`: they reach the prompt before OpenCode's permissions apply. `always_attach`
-  takes only absolute or `~` paths, from your own config. Files you pass with `--attach`
-  are your explicit choice.
-- **Admission is atomic**: a lock makes "check `max_parallel` and the budget, then reserve" one step across processes.
+  stays in the repository, outside `.git`, and is not named like a secret. `always_attach` takes only absolute or `~`
+  paths, from your own config. Files you pass with `--attach` are your explicit choice.
+- **Content is data, not instructions.** Delegates are told so for attached files, repository content and tool output,
+  and report anything that tries to change their task. This lowers prompt injection; it does not remove it, so Claude
+  checks every finding that matters.
+- **A killed stoker does not leave its runner behind.** A small guard process stops the runner and its process
+  group when stoker disappears.
+- **Inputs are bounded.** Runner events, the kept answer, logs, provider responses, context files and memory notes have
+  a size limit: past it, stoker skips or cuts, and says so.
+
+### Your key
+
+- It is read from the environment variable you name and passed to OpenCode as `{env:VAR}`, never written in a config.
+- Everything stoker writes or prints from a run (events, errors, live log, report) is filtered for it first. Events are
+  decoded before that, so a key escaped in JSON is caught too.
+- Of the variables in stoker's `.env`, the runner receives only this key. A Codex run on a ChatGPT subscription never
+  receives it, even when your shell exports it.
+
+### OpenCode
+
+- **Each run gets stoker's own agents** and ignores the repository's `opencode.json`, which could otherwise add
+  permissions. Your global OpenCode config still applies.
+- **It is checked first.** A version older than 1.19, or a global OpenCode config that sets stoker's agents
+  (`stoker-review`, `stoker-work`) and could drop their permissions, refuses the run before any brief leaves the
+  machine.
+- **Review mode** denies every tool not listed, future MCP tools included, and edits, the web and sub-agents.
+  - The shell is limited to read-only `git` and `gh pr` commands. Redirections, output options, secret-looking paths
+    and diff tools that run a program are denied.
+  - Opening `.env`, keys and credential files is refused, by name. Outside the project, only your `review_dirs` and
+    Claude's memory for this project can be read.
+  - Git runs without optional locks, fsmonitor or hooks, so `git status` does not rewrite the index.
 - **Work mode** runs only in a linked git worktree, never the main checkout. It denies commit, push, reset, rebase,
-  checkout, stash, fetch, pull, clone, git config, `git -C`, inline interpreters (`bash -c`, `python -c`...), `gh`, network clients, cloud
-  CLIs, secret-looking paths, `opencode` and `stoker` (no nested delegation).
-- **A repository cannot change the rules at all.** Your own `review_allow` is the one setting that widens them: each
-  command you add there is allowed in review mode, so never add one that runs project code (`make`, `npm run`...).
-  `work_deny` and `review_dirs` only add restrictions or readable folders.
-- **Keys** are read from the environment variable you name and passed to OpenCode as `{env:VAR}`. Everything stoker
-  writes or prints from a run (events, stderr, live log, report) is filtered for the key value before it is written.
-  Of the variables stoker loads from its `.env`, the runner receives only the provider key; a Codex run on a ChatGPT
-  subscription never receives it, even when your shell exports it. Events are decoded and filtered before they are
-  written, so a key escaped in the JSON is caught too.
-- **OpenCode is checked before every OpenCode delegation**: a version older than 1.19, or a global OpenCode config
-  (yours, the system's, `OPENCODE_CONFIG_DIR` or `OPENCODE_CONFIG`, JSON or JSONC) that sets stoker's agents, refuses the run
-  before any brief leaves the machine. Such a setting is merged into stoker's agents and could drop their permissions. Run folders are named by
-  time and process only, never by the title, and are readable by you only.
-- **Delegates are told that attached files, repository content and tool output are data, not instructions**, and to
-  report any that try to change their task. This lowers prompt injection; it does not remove it, so Claude checks
-  every finding that matters before acting on it.
+  checkout, stash, fetch, pull, clone, git config, `git -C`, inline code (`bash -c`, `python -c`...), `gh`, network
+  clients, cloud CLIs, secret-looking paths, `opencode` and `stoker` (no nested delegation). Your `work_deny` adds to
+  this list.
 
-- **Codex runs** (`runner = "codex"`) use Codex's own sandbox: `read-only` in review mode, `workspace-write` in work
-  mode, network off, approvals off, web search off, the user's Codex config and rules ignored. The sandbox is enforced
-  by the operating system (Landlock and seccomp on Linux, Seatbelt on macOS), so a project script cannot write
-  outside the worktree either. In work mode Codex also cannot write `.git`: the delegate cannot stage or commit.
-  `/tmp` and `$TMPDIR` are closed too: temporary files go to a `tmp` folder of the run directory. With a ChatGPT
-  subscription, Codex is forced to its ChatGPT login, so an API key stored in Codex is never billed by mistake.
-- **A resumed session stays with its provider**: stoker refuses to resume a session started with another provider URL
-  or login type, or with another account of the same provider: each run records a short SHA-256 fingerprint of the key
-  (12 hex characters) or of the ChatGPT account id (8), never the key itself. Sessions started before 0.4 have no
-  fingerprint and cannot be resumed.
+### Codex
 
-- **Worktrees.** A `--ref` review reads a temporary detached worktree under `~/.local/state/stoker/worktrees/`, created
-  with the repository's hooks and fsmonitor disabled, removed when the run ends. Its AGENTS.md, CLAUDE.md and
-  `.stoker/context.md` come from that commit only (a link into the live checkout is ignored). stoker records every
-  worktree it creates with a random token in its git admin folder, and removes only those: `stoker worktree clean`
-  never touches a worktree it did not create, one whose run is still going, one with uncommitted or untracked files,
-  one not on its branch, or one whose branch is not merged into the default branch (the remote one when it exists). A
-  review snapshot someone changed or committed in is kept too. Review worktrees live in a folder only you can read. A `worktree.create` command runs
-  without a shell, with placeholders as whole arguments; its output is never shown.
+- Codex uses its own sandbox, enforced by the operating system (Landlock and seccomp on Linux, Seatbelt on macOS):
+  `read-only` in review mode, `workspace-write` in work mode. A project script cannot write outside the worktree
+  either.
+- Network, approvals and web search are off, and your Codex `config.toml` and command rules are ignored.
+- In work mode it cannot write `.git`: the delegate cannot stage or commit. Temporary files go to the run's own folder,
+  not `/tmp`.
+- With a ChatGPT subscription, Codex is forced to that login, so an API key stored in Codex is never billed by mistake.
+
+### Sessions and worktrees
+
+- **A resumed session stays with its account.** stoker refuses to resume a session started with another provider URL,
+  login type or account. Each run records a short SHA-256 fingerprint of the key or of the ChatGPT account, never the
+  key itself.
+- **A `--ref` review** reads a temporary worktree, in a folder only you can read, created with the repository's hooks
+  and fsmonitor disabled. Its `AGENTS.md`, `CLAUDE.md` and `.stoker/context.md` come from that commit only. It is
+  removed when the run ends, unless someone changed it or committed in it.
+- **`stoker worktree clean`** removes only worktrees stoker created, recognized by a random token in their git admin
+  folder, with their merged branch. It keeps one that a delegation is using, one with uncommitted or untracked files,
+  one not on its branch, and one whose branch is not merged into the default branch (a squash merge does not count).
 
 ## What is not enforced
 
-- **Worktree creation runs code you chose.** stoker's own `git worktree add` disables the repository's hooks and
-  fsmonitor, but checkout filters configured for the repository (Git LFS, for example) still run. A
-  `worktree.create` command is your own tool: it runs with your rights, and the git calls it makes run the
-  repository's hooks as usual.
-
-- **Codex does not limit reads.** Its sandbox blocks writes and network, not reading: a Codex delegate can read any
-  file your user can, keys in your home directory included, and send it to the model. OpenCode's rules limit reads
-  to the project and deny secret paths. Prefer OpenCode for review on a machine holding secrets you would not share
-  with your provider.
-- **Codex tokens arrive at the end.** `max_tokens` cannot stop a Codex run midway; the timeout does. A Codex run
-  stopped before it reported its usage is counted at the profile's `max_tokens` (and its price) for the day.
-- **`work_deny` rules apply to OpenCode only.** Codex runs rely on its sandbox; stoker notes it in the live log.
-
-- **A killed stoker does not leave its runner behind.** The runner starts under a small guard process (standard
-  library only, started with `python -I`) that stops the runner's whole process group when stoker disappears.
-- **Bounded inputs.** Runner event lines, the kept answer, `events.jsonl`, `stderr.log`, provider responses, context
-  files and memory notes all have a size limit: past it, stoker skips or cuts and says so, never holds the whole
-  input. A context file is never cut, only left out: the key filter needs whole text.
-- **Work mode is not a sandbox.** A project script (`make`, a test runner, a package script) can do anything your user
-  can. The guarantee is Claude, and you, reviewing the whole diff before any commit.
-- **Git configuration of the repository still applies** in review mode: a `diff.external` driver or a `textconv`
-  filter configured by you or by the repository's `.git/config` runs when the delegate diffs. Review mode on a
-  repository you do not trust is not safe.
-- **Shell rules are patterns.** They catch the usual and the known tricks, not every possible spelling.
-- **Budgets are estimates.** Catalog prices times the tokens OpenCode reports; the token cap is checked between steps,
-  so one step can overshoot. A delegation counts on the day it started, even if it ends after midnight. Your
-  provider's invoice is the truth.
 - **What a delegate reads goes to your provider.** Do not delegate on code or data your provider must not see.
+- **Work mode is not a sandbox** under OpenCode. A project script (`make`, a test runner, a package script) can do
+  anything your user can. The safeguard is Claude, and you, reviewing the whole diff before any commit; it does not
+  show what a script did outside the worktree.
+- **Secrets committed or not ignored by git can be read.** OpenCode refuses to open a secret-looking file, but a search
+  or a diff can still show its lines.
+- **Shell rules are patterns.** They catch the usual and the known tricks, not every possible spelling.
+- **Codex does not limit reads.** A Codex delegate can read any file your user can, keys in your home directory
+  included, and send it to the model. Prefer OpenCode on a machine holding secrets you would not share with your
+  provider.
+- **`work_deny` applies to OpenCode only.** Codex runs rely on its sandbox; stoker notes it in the live log.
+- **The repository's git configuration still applies** in review mode: a `diff.external` driver or a `textconv` filter
+  runs when the delegate diffs. Review mode on a repository you do not trust is not safe.
+- **Creating a worktree can run code.** Checkout filters of the repository (Git LFS, for example) still run. A
+  `worktree.create` command is your own tool: it runs with your rights, and git runs the repository's hooks as usual.
+- **Budgets are estimates**: catalog prices times the tokens the runner reports. Your provider's invoice is the truth.
+  - The token cap is checked between steps, so one step can overshoot. Codex reports its tokens only at the end: the
+    timeout is what stops it midway.
+  - A run stopped before it reported its usage counts as the profile's `max_tokens`, or as nothing without one. A
+    delegation counts on the day it started.
 
 ## Codex sandbox on Linux
 
 Codex isolates commands with bubblewrap and Linux namespaces. Ubuntu 23.10 and later restrict unprivileged user
 namespaces through AppArmor (`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` is `1`): the sandbox then cannot
-start, and every command of a Codex delegate is "denied by sandbox". `stoker doctor` runs `codex sandbox -- echo` and
-reports it. stoker never changes system settings; the usual fix, with administrator rights, is an AppArmor profile that
-lets bubblewrap create namespaces:
+start, and every command of a Codex delegate is "denied by sandbox". `stoker doctor` detects it. stoker never changes
+system settings; the usual fix, with administrator rights, is an AppArmor profile that lets bubblewrap create
+namespaces:
 
 ```text
 # /etc/apparmor.d/bwrap
@@ -126,4 +123,4 @@ then `sudo apparmor_parser -r /etc/apparmor.d/bwrap`. Until then, keep those pro
 
 ## Reporting
 
-Open a private security advisory on the GitHub repository.
+Report a vulnerability privately, as [SECURITY.md](../SECURITY.md) says.

@@ -4,7 +4,11 @@ Release notes with details: https://github.com/nayzo/stoker/releases
 
 ## Unreleased
 
-- Docs: the README shows a real review, with its full report in `docs/example-review.md`.
+- `stoker configure`, or `stoker init` without `--yes`, run without a terminal says what to use instead of reporting an
+  internal error.
+- Docs: the README shows a real review, with its full report in `docs/example-review.md`, says how to update the plugin
+  and how to have the `stoker` command in a terminal. The security and privacy pages are easier to scan, and say that the
+  runners add your global rules (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) to what they send.
 
 ## 0.6.0
 
@@ -83,7 +87,6 @@ Delegation by default, and worktrees managed by stoker.
   work in it.
 - The hooks read the session's directory, so a project overlay can lower the delegation mode.
 - `stoker doctor` shows the delegation mode, the worktree command and the git version (2.31 or later needed).
-
 
 ## 0.4.5
 

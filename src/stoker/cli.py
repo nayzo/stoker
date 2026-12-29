@@ -60,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("stoker: interrupted", file=sys.stderr)
         return 130
+    except EOFError:  # a question with nobody to answer it, such as `! stoker configure` in Claude Code
+        print("\nstoker: this command asks questions: run it in a terminal. Without one, use `stoker config set KEY VALUE`, "
+              "or `stoker init --yes` with its flags.", file=sys.stderr)
+        return 2
     except Exception as exc:  # noqa: BLE001 - one fixed line, never a traceback that could carry a secret
         if os.environ.get("STOKER_DEBUG"):
             raise

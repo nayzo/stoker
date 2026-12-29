@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Only the latest release gets fixes. Update with `/plugin update stoker` or `uv tool upgrade stoker`.
+Only the latest release gets fixes. Update with
+`claude plugin marketplace update stoker && claude plugin update stoker@stoker`, or `uv tool upgrade stoker` for the
+package.
 
 ## Reporting a vulnerability
 

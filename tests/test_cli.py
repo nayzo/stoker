@@ -53,3 +53,16 @@ def test_making_the_state_private_never_creates_it():
     assert not paths.state_dir().exists()
     paths.secure_state_dir()
     assert not paths.state_dir().exists()
+
+
+def test_a_question_without_a_terminal_says_what_to_run(monkeypatch, capsys):
+    """`! stoker configure` in Claude Code has no terminal to answer from."""
+    from stoker import cli
+
+    def no_terminal(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_terminal)
+    assert cli.main(["init"]) == 2
+    err = capsys.readouterr().err
+    assert "internal error" not in err and "terminal" in err and "stoker config set" in err and "--yes" in err
