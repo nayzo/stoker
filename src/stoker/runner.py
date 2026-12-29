@@ -141,7 +141,7 @@ def _stop(proc: subprocess.Popen | None) -> None:
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, sig)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):  # the second one is macOS, for a group of ended processes only
             pass
         try:
             proc.wait(timeout=STOP_GRACE_S)

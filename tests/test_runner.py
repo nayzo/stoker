@@ -92,6 +92,26 @@ def test_stalled_when_no_event(fake, tmp_path, monkeypatch):
     assert runner.run(request(tmp_path), runner.new_run_dir("t")).status == "stalled"
 
 
+def test_a_group_that_refuses_the_signal_does_not_lose_the_run(fake, tmp_path, monkeypatch):
+    """macOS answers "not permitted" instead of "no such process" for a group that holds only ended processes."""
+    monkeypatch.setenv("FAKE_OPENCODE", "big")
+    kill, refused = os.killpg, []
+
+    def macos(group, sig):
+        try:
+            kill(group, sig)
+        except ProcessLookupError:
+            pass
+        refused.append(sig)
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(runner.os, "killpg", macos)
+    run_dir = runner.new_run_dir("t")
+    result = runner.run(request(tmp_path, max_tokens=2000), run_dir)
+    assert refused and result.status == "budget" and result.recorded and (run_dir / "result.md").exists()
+    assert json.loads((run_dir / "meta.json").read_text())["status"] == "budget"
+
+
 def test_token_cap_stops_run(fake, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_OPENCODE", "big")
     run_dir = runner.new_run_dir("t")
