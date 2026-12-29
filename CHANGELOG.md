@@ -2,11 +2,13 @@
 
 Release notes with details: https://github.com/nayzo/stoker/releases
 
-## Unreleased
+## 0.6.1
 
-- A provider that refuses because the account's budget, quota or credits are used up is told apart from a failure: status
-  `refused`, exit code 3, a clear message, and `provider budget spent` in the status line until a delegation works. Claude
-  stops delegating and tells you, instead of trying again.
+A provider out of budget is recognized, and the docs are easier to read.
+
+- A provider that refuses because the account's budget, quota or credits are used up is told apart from a failure:
+  status `refused`, exit code 3, a clear message, and `provider budget spent` in the status line until a delegation
+  works. Claude stops delegating and tells you, instead of trying again.
 - OpenCode no longer adds `~/.claude/CLAUDE.md` to what it sends by itself: `[context] always_attach` alone decides, and
   the file is no longer sent twice.
 - `stoker configure`, or `stoker init` without `--yes`, run without a terminal says what to use instead of reporting an
