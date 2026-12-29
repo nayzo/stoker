@@ -4,11 +4,13 @@ Release notes with details: https://github.com/nayzo/stoker/releases
 
 ## Unreleased
 
+- OpenCode no longer adds `~/.claude/CLAUDE.md` to what it sends by itself: `[context] always_attach` alone decides, and
+  the file is no longer sent twice.
 - `stoker configure`, or `stoker init` without `--yes`, run without a terminal says what to use instead of reporting an
   internal error.
 - Docs: the README shows a real review, with its full report in `docs/example-review.md`, says how to update the plugin
   and how to have the `stoker` command in a terminal. The security and privacy pages are easier to scan, and say that the
-  runners add your global rules (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) to what they send.
+  runners add their own global rules (`~/.config/opencode/AGENTS.md`, `~/.codex/AGENTS.md`) to what they send.
 
 ## 0.6.0
 

@@ -369,3 +369,10 @@ def test_a_codex_answer_without_the_end_of_its_turn_says_so(fake, tmp_path, monk
     run_dir = runner.new_run_dir()
     assert runner.run(request(tmp_path, runner="codex"), run_dir).status == "ok"
     assert ("may be incomplete" in (run_dir / "result.md").read_text()) is not ended
+
+
+def test_opencode_does_not_add_claudes_global_rules_by_itself(tmp_path):
+    """Only `always_attach` decides whether ~/.claude/CLAUDE.md is sent, and it is then sent once."""
+    from stoker.opencode_config import run_env
+    env = run_env(load_config(None), Choice(PRO.id, "high", "selector", PRO), "review")
+    assert env["OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"] == "1"

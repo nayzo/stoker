@@ -8,8 +8,8 @@ Only when Claude delegates, through OpenCode or Codex:
 
 - the brief Claude wrote, and the files passed with `--attach`;
 - the project's `AGENTS.md` and `CLAUDE.md`, and Claude's memory index for that project;
-- your global rules, which the runner adds by itself: `~/.config/opencode/AGENTS.md` or, without it,
-  `~/.claude/CLAUDE.md` with OpenCode; `~/.codex/AGENTS.md` with Codex;
+- your global rules for the runner, which it adds by itself: `~/.config/opencode/AGENTS.md` with OpenCode,
+  `~/.codex/AGENTS.md` with Codex;
 - the shared context, `.stoker/context.md`, your own for the project (`~/.config/stoker/projects/<project>.md`), and
   your `always_attach` files;
 - whatever the delegate reads while it works: project files and, in review mode, this project's memory notes and your
