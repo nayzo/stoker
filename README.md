@@ -11,15 +11,14 @@
 </p>
 
 Claude is good at deciding and expensive at reading. stoker lets Claude Code hand the reading-heavy part of a task
-(reviewing a big diff, mapping unfamiliar code, writing tests, a second opinion) to another model through
-[OpenCode](https://opencode.ai) or [Codex CLI](https://github.com/openai/codex). Claude checks the report and decides.
+(reviewing a big diff, mapping unfamiliar code, writing tests, a second opinion) to another model, the delegate, through
+[OpenCode](https://opencode.ai) or [Codex CLI](https://github.com/openai/codex). Claude checks its report and keeps the
+last word.
 
 ![/stoker:review on a branch: the delegate reviews the code, Claude tries the edge cases itself, then gives a verdict](docs/assets/demo.gif)
 
 <sub>A real review, replayed with the waiting time shortened: [the code, the verdict and the full report](docs/example-review.md).</sub>
 
-- **Claude keeps the last word.** The other model, the delegate, returns a report. Claude checks what matters in it
-  before answering you.
 - **Two independent reviews.** With `/stoker:review`, the delegate reviews the whole diff while Claude checks the risky
   parts on its own, then Claude compares.
 - **Any model.** GPT, Gemini, GLM, DeepSeek, Qwen, Kimi, or a local one through Ollama. Mix them: a cheap model to
@@ -106,7 +105,7 @@ The status line shows Claude's quota, economy mode, running delegations and toda
 ```
 
 **The `stoker` command.** In Claude Code, type `! stoker --help`, or ask Claude to run it. To have it in your terminal
-too, link it into a folder of your `PATH`:
+too, link it into a folder of your `PATH`, once setup is done:
 
 ```bash
 ln -s ~/.local/state/stoker/bin/stoker ~/.local/bin/stoker
@@ -124,11 +123,11 @@ base_url = "https://llm-gateway.example.com"
 key_env = "MY_PROVIDER_KEY"         # the variable's name, never the key
 
 [budget]
-daily = 10.0                        # a delegation that could pass it is refused
+daily = 10.0                        # estimated cost: past it, delegations are refused
 
 [profiles.review]
 family = "pro"                      # follow the newest "pro" model, unless it costs more
-max_tokens = 600000
+max_tokens = 600000                 # stops a run; also lets the budget refuse it in advance
 
 [delegation]
 mode = "proactive"                  # or "on-demand": when you ask or in economy mode
