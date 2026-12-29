@@ -7,7 +7,8 @@ import shutil
 from pathlib import Path
 
 from stoker.opencode_config import AGENTS, PROVIDER_ID, run_env
-from stoker.runners.base import Action, Failure, Started, StepFinished, StepStarted, Text, Tokens, Unmeasured, Update, valid_counts
+from stoker.runners.base import (Action, Failure, Started, StepFinished, StepStarted, Text, Tokens, Unmeasured, Update,
+                                 account_spent, valid_counts)
 
 EVENT_TYPES = {"step_start", "step_finish", "tool_use", "text", "error"}
 
@@ -66,7 +67,8 @@ class OpenCode:
             else:
                 updates.append(Unmeasured())
         elif kind == "error":
-            updates.append(Failure("OpenCode error: " + short(event.get("error", event), 200)))
+            error = event.get("error", event)
+            updates.append(Failure("OpenCode error: " + short(error, 200), account_spent(error)))
         return updates
 
 

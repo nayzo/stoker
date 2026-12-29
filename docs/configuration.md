@@ -84,7 +84,7 @@ A profile whose `effort` is not in `efforts` is a configuration error.
 | Key | Meaning |
 | --- | --- |
 | `daily` | estimated cost per day (catalog prices times the tokens the runner reports) |
-| `daily_tokens` | tokens per day; the only daily budget that counts models with unknown prices |
+| `daily_tokens` | tokens per day; the only daily budget that counts models with unknown prices and ChatGPT subscriptions |
 | `hard` | `true`: `--over-budget` is refused, and so is a profile without `max_tokens` |
 
 Before a delegation starts, stoker adds today's spend, the worst case of the delegations still running and its own

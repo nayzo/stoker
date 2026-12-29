@@ -25,6 +25,10 @@ class ProviderUnreachable(Exception):
     pass
 
 
+class ProviderRefused(ProviderUnreachable):
+    """The account's budget, quota or credits are used up: no use trying again, the key itself is right."""
+
+
 class ProviderAuthError(Exception):
     pass
 
@@ -93,6 +97,9 @@ def _get(provider: Provider, path: str, key: str | None) -> Any:
     except http.Unreachable as exc:
         raise ProviderUnreachable(unreachable_message(provider, str(exc))) from None
     except http.HttpError as exc:
+        from stoker.runners.base import account_spent
+        if account_spent(exc.detail):  # some gateways answer 403 here: checked before the key is blamed
+            raise ProviderRefused("the provider refused: this account's budget, quota or credits are used up") from None
         if exc.status in (401, 403):
             raise ProviderAuthError(f"the provider refused the key ({exc.status}); check {provider.key_env or 'your key'}") from None
         raise

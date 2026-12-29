@@ -119,7 +119,9 @@ stoker reviews a temporary worktree of that commit and removes it afterwards, so
 follow-up in the same session passes the same `--ref`.
 
 Exit codes: 0 ok, 1 failed (error, timeout, stalled, interrupted, budget), 2 usage or configuration, 3 provider
-unreachable: tell the user (the message carries their hint, such as a VPN) and continue the task in Claude meanwhile.
+unreachable (the message carries the user's hint, such as a VPN) or out of budget, quota or credits (status `refused`):
+tell the user and continue the task in Claude meanwhile. After `refused`, start no other delegation until they say it is
+back.
 If the daily budget is reached, tell the user; pass `--over-budget` only if they ask.
 
 `work` mode: let stoker create the worktree with `--mode work --dir <repository> --new-worktree <branch>`

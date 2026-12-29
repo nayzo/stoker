@@ -56,6 +56,8 @@ def run_env(config: Config, choice: Choice, mode: str, memory_dir: Path | None =
     return {
         "OPENCODE_CONFIG_CONTENT": json.dumps(build(config, choice, mode, memory_dir)),
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        # Without it OpenCode adds ~/.claude/CLAUDE.md to the prompt by itself: `always_attach` alone decides that.
+        "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT": "1",
     }
 
 

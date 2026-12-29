@@ -27,14 +27,14 @@ These are OpenCode's rules. A profile on Codex runs in Codex's own sandbox inste
   checks every finding that matters.
 - **A killed stoker does not leave its runner behind.** A small guard process stops the runner and its process
   group when stoker disappears.
-- **Inputs are bounded.** Runner events, the kept answer, logs, provider responses, context files and memory notes have
-  a size limit: past it, stoker skips or cuts, and says so.
+- **Inputs are bounded.** Runner events, the kept answer, logs, provider responses and context files have a size
+  limit: past it, stoker skips or cuts, and says so. Attached files have none.
 
 ### Your key
 
 - It is read from the environment variable you name and passed to OpenCode as `{env:VAR}`, never written in a config.
 - Everything stoker writes or prints from a run (events, errors, live log, report) is filtered for it first. Events are
-  decoded before that, so a key escaped in JSON is caught too.
+  decoded before that, so a key escaped in JSON is caught too. Attached files are sent as they are.
 - Of the variables in stoker's `.env`, the runner receives only this key. A Codex run on a ChatGPT subscription never
   receives it, even when your shell exports it.
 

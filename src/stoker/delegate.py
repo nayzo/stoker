@@ -1,6 +1,7 @@
 """`stoker delegate`: checks, model choice, budget reservation, then the run.
 
-Exit codes: 0 ok, 1 failed (error, timeout, stalled, interrupted, budget), 2 usage, 3 provider unreachable.
+Exit codes: 0 ok, 1 failed (error, timeout, stalled, interrupted, budget), 2 usage, 3 provider unreachable, or its
+budget, quota or credits used up (status `refused`).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 from stoker import budget, paths, runner, worktrees
 from stoker import config as config_module
 from stoker.http import HttpError
-from stoker.catalog import ProviderAuthError, ProviderUnreachable, cached_catalog, load_catalog
+from stoker.catalog import ProviderAuthError, ProviderRefused, ProviderUnreachable, cached_catalog, load_catalog
 from stoker.config import ConfigError, load_config, project_context
 from stoker.context import attachments, is_linked_worktree
 from stoker.detect import chatgpt_login
@@ -355,6 +356,11 @@ def handle(args: argparse.Namespace) -> int:
         _err(str(exc))
         _kept(created)
         return FAILED
+    except ProviderRefused:
+        _err(runner.REFUSED)
+        budget.note_refusal(account)
+        _kept(created)
+        return UNREACHABLE
     except ProviderUnreachable as exc:
         _err(str(exc))
         _kept(created)
@@ -408,4 +414,10 @@ def handle(args: argparse.Namespace) -> int:
         else:
             _err("the run's record could not be written: its reservation stays counted for today")
     print(f"RESULT={run_dir / 'result.md'}", flush=True)
-    return OK if result.status == "ok" else FAILED
+    if result.status == "refused":
+        budget.note_refusal(account)
+        return UNREACHABLE
+    if result.status != "ok":
+        return FAILED
+    budget.clear_refusal(account)
+    return OK

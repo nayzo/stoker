@@ -10,6 +10,7 @@ import pytest
 
 from stoker import budget, catalog, cli, paths
 from stoker.catalog import Catalog, ModelInfo
+from stoker.config import load_config
 
 FAKES = Path(__file__).parent / "fakes"
 SENTINEL = "sk-sentinel-delegate-0000"
@@ -738,3 +739,85 @@ def test_an_earlier_spend_that_cannot_be_recorded_stops_the_admission(setup, mon
     assert cli.main(_ref_args(repo, brief)) == 2
     assert "could not be recorded" in capsys.readouterr().err
     assert budget._entry(os.getpid()).read_text() == before
+
+
+def _refuse(monkeypatch):
+    error = {"name": "APIError", "data": {"message": "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0"}}
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": error}]))
+
+
+def _status_line(capsys, monkeypatch):
+    import io
+    from stoker import hooks
+    monkeypatch.setattr(hooks, "provider_reachable", lambda url: True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    hooks.statusline([])
+    return capsys.readouterr().out
+
+
+def test_a_provider_out_of_budget_exits_3_and_shows_until_a_run_works(setup, monkeypatch, capsys):
+    repo, brief = setup[:2]
+    args = ["delegate", "--mode", "review", "--dir", str(repo), "--brief-file", str(brief)]
+    assert "budget spent" not in _status_line(capsys, monkeypatch)
+    _refuse(monkeypatch)
+    assert cli.main(args) == 3  # like an unreachable provider: Claude tells the user and goes on alone
+    assert "provider budget spent" in _status_line(capsys, monkeypatch)
+    monkeypatch.setenv("FAKE_OPENCODE", "ok")
+    assert cli.main(args) == 0
+    assert "budget spent" not in _status_line(capsys, monkeypatch)
+
+
+def test_a_new_key_or_a_day_hides_the_provider_warning(setup, monkeypatch, capsys):
+    import time as clock
+    from stoker import budget, runner
+    repo, brief = setup[:2]
+    _refuse(monkeypatch)
+    assert cli.main(["delegate", "--mode", "review", "--dir", str(repo), "--brief-file", str(brief)]) == 3
+    assert "budget spent" in _status_line(capsys, monkeypatch)
+    monkeypatch.setenv("STOKER_TEST_KEY", "sk-a-new-key-0000")
+    assert "budget spent" not in _status_line(capsys, monkeypatch)
+    monkeypatch.setenv("STOKER_TEST_KEY", SENTINEL)
+    file = budget.refusal_file(runner.account_identity(load_config(None), False))
+    assert SENTINEL not in file.read_text() and SENTINEL not in file.name
+    for content in (json.dumps({"at": clock.time() - 25 * 3600}), "", "[]", '{"at": "x"}', '{"at": 1' + "0" * 400 + "}"):
+        file.write_text(content)
+        line = _status_line(capsys, monkeypatch)
+        assert "budget spent" not in line and "error" not in line
+
+
+def test_the_refusal_of_one_account_never_hides_another(setup, monkeypatch, capsys):
+    from stoker import budget, runner
+    mine = runner.account_identity(load_config(None), False)
+    budget.note_refusal(mine)
+    budget.note_refusal("chatgpt:0a1b2c3d")
+    budget.clear_refusal("chatgpt:0a1b2c3d")  # a run that works there proves nothing here
+    assert "budget spent" in _status_line(capsys, monkeypatch)
+    budget.clear_refusal(mine)
+    assert "budget spent" not in _status_line(capsys, monkeypatch)
+    budget.note_refusal(runner.account_identity(load_config(None), True))  # the ChatGPT subscription shows too
+    assert "budget spent" in _status_line(capsys, monkeypatch)
+
+
+LOAD_CATALOG = catalog.load_catalog  # the real one: `setup` replaces it
+
+
+@pytest.mark.parametrize("status", [402, 403])
+def test_a_refusal_on_the_model_list_is_recognized(setup, monkeypatch, capsys, status):
+    """Some gateways answer 403 to a spent key: that is not a wrong key."""
+    from stoker import delegate, http, reports
+
+    def refuse(url, key, timeout=15):
+        raise http.HttpError(status, '{"error":{"message":"Budget has been exceeded! Max budget: 10.0","type":"budget_exceeded"}}')
+
+    monkeypatch.setattr(http, "get_json", refuse)
+    for module in (catalog, delegate, reports):
+        monkeypatch.setattr(module, "load_catalog", LOAD_CATALOG)
+    repo, brief = setup[:2]
+    assert cli.main(["delegate", "--mode", "review", "--dir", str(repo), "--brief-file", str(brief)]) == 3
+    assert "budget, quota or credits" in capsys.readouterr().err
+    assert "budget spent" in _status_line(capsys, monkeypatch)
+    for command, code in ((["models", "sync"], 3), (["config", "show", "--profiles"], 0)):
+        assert cli.main(command) == code
+        out = "".join(capsys.readouterr())
+        assert "budget, quota or credits" in out and "internal error" not in out

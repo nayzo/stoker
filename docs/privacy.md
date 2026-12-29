@@ -8,8 +8,8 @@ Only when Claude delegates, through OpenCode or Codex:
 
 - the brief Claude wrote, and the files passed with `--attach`;
 - the project's `AGENTS.md` and `CLAUDE.md`, and Claude's memory index for that project;
-- your global rules, which the runner adds by itself: `~/.config/opencode/AGENTS.md` or, without it,
-  `~/.claude/CLAUDE.md` with OpenCode; `~/.codex/AGENTS.md` with Codex;
+- your global rules for the runner, which it adds by itself: `~/.config/opencode/AGENTS.md` with OpenCode,
+  `~/.codex/AGENTS.md` with Codex;
 - the shared context, `.stoker/context.md`, your own for the project (`~/.config/stoker/projects/<project>.md`), and
   your `always_attach` files;
 - whatever the delegate reads while it works: project files and, in review mode, this project's memory notes and your
@@ -39,7 +39,7 @@ In `~/.local/state/stoker/` (or `$XDG_STATE_HOME/stoker`), readable by you only:
 
 - each delegation's brief, live log, events and report, until you run `stoker runs --prune DAYS`;
 - its record, kept for costs: title, model, tokens, cost, paths, session id, a short fingerprint of the account;
-- the model catalog and the economy mode state.
+- the model catalog, the economy mode state, and when a provider last refused an account for lack of budget.
 
 The provider key is masked in everything stoker writes from a run. OpenCode and Codex also keep their own sessions
 (`~/.local/share/opencode`, `~/.codex/sessions`), which stoker does not prune.
