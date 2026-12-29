@@ -12,7 +12,6 @@ flowchart BT
     P --> F[5. flags of one delegation<br/>checked against your allowlists]
 ```
 
-
 1. **Built-in defaults** (`src/stoker/defaults.toml`).
 2. **The repository** (optional): `.stoker/context.md`, text shared with every delegate working in that repository,
    such as where the guides are or which checks to run. Nobody on the team has to use stoker for it to exist. A
@@ -24,15 +23,17 @@ flowchart BT
    repository's context, or replaces it when its first line is `<!-- replace -->`. The `.toml` may only narrow your
    limits: lower budgets, `max_tokens`, `max_price`, `timeout` or effort, remove models, add `work_deny` rules. Anything
    that would widen them is ignored with a warning.
-5. **Flags of one delegation** (`--profile`, `--model`, `--effort`): checked against your allowlists.
+5. **Flags of one delegation**: `--profile`, `--model` and `--effort`, checked against your allowlists, and `--timeout`
+   (seconds).
 
 `stoker config show` prints every effective value with its source; `stoker config show --profiles` prints the
 profiles with the model and effort each resolves to.
 
 ## Changing it
 
-Edit the file, or let stoker write it for you: comments and layout are kept, and a change that would make the config
-invalid is refused and never written.
+Edit the file, or let stoker write it for you: other comments and the layout are kept, and a change that would make the
+config invalid is refused and never written. With the plugin, `stoker` runs inside Claude Code (`! stoker config show`);
+the [README](../README.md#use-it) says how to have it in your terminal too, which `stoker configure` needs.
 
 ```bash
 stoker configure                                  # interactive: pick a profile, a setting, a value among the valid ones
@@ -41,8 +42,9 @@ stoker config set models.efforts '["low", "medium", "high", "xhigh"]'   # keep t
 stoker config unset profiles.code.runner
 ```
 
-`stoker init` detects OpenCode and Codex (version, ChatGPT login, whether Codex's sandbox starts) and asks which
-profiles should run with Codex; `--codex-profiles`, `--codex-auth` and `--codex-model` do the same without questions.
+On first setup, `stoker init` detects OpenCode and Codex (version, ChatGPT login, whether Codex's sandbox starts) and
+asks which profiles should run with Codex; `--codex-profiles`, `--codex-auth` and `--codex-model` do the same without
+questions. It keeps an existing config unless you pass `--force`.
 
 ## Keys
 
@@ -64,7 +66,7 @@ do not match have no family: they can still be pinned with `model`.
 | --- | --- |
 | `preset` | `litellm`, `openrouter`, `openai`, `ollama` or `custom` (see [providers.md](providers.md)) |
 | `base_url` | provider URL without `/v1` |
-| `key_env` | name of the environment variable holding the key; empty for none. The key is never written anywhere |
+| `key_env` | name of the environment variable holding the key; empty for none. stoker never writes the key itself |
 | `unreachable_hint` | added to the error when the provider cannot be reached, e.g. `"Is your VPN on?"` |
 
 ### `[models]`
@@ -81,15 +83,17 @@ A profile whose `effort` is not in `efforts` is a configuration error.
 
 | Key | Meaning |
 | --- | --- |
-| `daily` | estimated cost per day (catalog prices times tokens reported by OpenCode) |
-| `daily_tokens` | tokens per day; the only limit that applies to models with unknown prices |
+| `daily` | estimated cost per day (catalog prices times the tokens the runner reports) |
+| `daily_tokens` | tokens per day; the only daily budget that counts models with unknown prices |
 | `hard` | `true`: `--over-budget` is refused, and so is a profile without `max_tokens` |
 
 Before a delegation starts, stoker adds today's spend, the worst case of the delegations still running and its own
-worst case (`max_tokens` at the highest price of the model). Above a budget it refuses, unless `--over-budget` is passed and the
-budget is not hard. A profile without `max_tokens` reserves nothing, so the budget only stops the delegations after it:
-stoker warns, `stoker doctor` lists those profiles, and a hard budget refuses them. Long reviews can read millions of
-(mostly cached) tokens: set `max_tokens` from what your own runs use (`stoker cost`), not too low, or they stop halfway.
+worst case (`max_tokens` at the highest price of the model). Above a budget it refuses, unless `--over-budget` is passed
+and the budget is not hard.
+
+A profile without `max_tokens` reserves nothing, so the budget only stops the delegations after it: stoker warns,
+`stoker doctor` lists those profiles, and a hard budget refuses them. Long reviews can read millions of (mostly cached)
+tokens: set `max_tokens` from what your own runs use (`stoker cost`), not too low, or they stop halfway.
 
 ### `[profiles.<name>]`
 
@@ -109,7 +113,6 @@ flowchart TD
     C -->|family gone| FB[fallback profile or model]
     B -->|yes, removed| C
 ```
-
 
 The four default profiles are `explore`, `code`, `review` and `critical`; you can add your own.
 
@@ -146,7 +149,7 @@ Used by profiles with `runner = "codex"`.
 | `binary` | `"codex"` | the Codex executable, a name on PATH or a path |
 
 With `auth = "chatgpt"` there is no catalog: every Codex profile must pin `model`, and runs are counted in tokens only
-(`daily_tokens`, `max_tokens`); `stoker cost` shows them as `subscription`. Codex reports its tokens at the end of a
+(`daily_tokens`, `max_tokens`); `stoker runs` shows them as `subscription`. Codex reports its tokens at the end of a
 run, so `max_tokens` is checked then: the `timeout` is what bounds a Codex run while it works.
 
 ```toml
@@ -200,7 +203,7 @@ instruction to Claude's context; an explicit request ("with stoker", "without st
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `create` | `"git"` | how `delegate --new-worktree` creates a work worktree: `git`, or your command with `{branch}` and optionally `{base}`, e.g. `"wt create {branch}"` |
+| `create` | `"git"` | how `delegate --new-worktree` creates a work worktree: `git` (next to the repository, `<repo>-<branch>`), or your command with `{branch}` and optionally `{base}`, e.g. `"wt create {branch}"` |
 
 The command runs in the repository without a shell; stoker then checks that the new worktree is on the branch, at the
 expected commit and in this repository, and records it only then. Its output goes to
@@ -209,7 +212,8 @@ expected commit and in this repository, and records it only then. Its output goe
 
 ### `[eco]`
 
-Economy mode turns on when Claude's own quota is high, so Claude delegates more. It never changes budgets.
+Economy mode turns on when Claude's own quota runs low, as read by the status line, so Claude delegates more. It never
+changes budgets. The limits below are the share already used.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -224,16 +228,16 @@ Maps a checkout path to a project name for the overlays: `"~/code/my-service" = 
 
 ## Plugin
 
-The Claude Code plugin reads the same files: nothing in this page changes. It lives in Claude Code's plugin cache, a
-new folder per version. The status line runs through a launcher at a fixed path (`~/.local/state/stoker/bin/stoker`)
-that stoker's SessionStart hook points at the current version after `/plugin update`: `settings.json` is changed once,
-when an older install moves to the launcher (after a backup, touching only stoker's own entry), then never on updates.
-Once the plugin is removed, the launcher runs your own status line. `stoker doctor` says whether stoker runs as
-the plugin or the package, and warns when both installed the skill or the hooks.
+The plugin and the package read the same files. `stoker doctor` says which one runs, and warns when both installed the
+skill or the hooks.
+
+Claude Code keeps each version of a plugin in its own folder, so the status line runs through a launcher at a fixed
+path, `~/.local/state/stoker/bin/stoker`. Each session start points it at the plugin version of that session, without
+touching `settings.json`. Once the plugin is removed, the launcher runs your own status line.
 
 ## Files
 
 - Config: `~/.config/stoker/` (`config.toml`, `.env`, `projects/`).
 - State: `~/.local/state/stoker/` (`$XDG_STATE_HOME/stoker/`): `runs/` (one directory per delegation with brief,
-  events, live log, result and metadata), `current/` (running delegations), `catalog.json`, `resolved.json`,
-  `probes.json`, `installed.json`.
+  events, live log, result and metadata), `current/` (running delegations), `worktrees/`, `bin/` (the launcher), and
+  small JSON files: the model catalog, what each profile resolved to, what stoker installed.

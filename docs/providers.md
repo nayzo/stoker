@@ -1,6 +1,7 @@
 # Providers
 
-stoker talks to any OpenAI-compatible API. The preset decides where the model list and the prices come from.
+stoker talks to any OpenAI-compatible API. The preset decides where the model list and the prices come from. With the
+plugin, `/stoker:setup` runs the `stoker init` commands below for you.
 
 | Preset | Models from | Prices | Default URL and key variable |
 | --- | --- | --- | --- |

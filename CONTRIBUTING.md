@@ -38,7 +38,7 @@ Use the bug or feature template. For a bug, add `stoker doctor` output and, if y
 3. Before pushing: `.venv/bin/python -m pytest`, and `claude plugin validate .` if you touched the plugin.
 4. Say what changes for the user and how you tested it. Add a line to `CHANGELOG.md` under an unreleased section.
 
-The CI runs the tests on Python 3.11 to 3.14. A maintainer reviews, then squashes and merges.
+The CI runs the tests on Python 3.11 to 3.14. A maintainer reviews and merges.
 
 ## Security issues
 
