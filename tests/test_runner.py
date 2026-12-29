@@ -371,8 +371,95 @@ def test_a_codex_answer_without_the_end_of_its_turn_says_so(fake, tmp_path, monk
     assert ("may be incomplete" in (run_dir / "result.md").read_text()) is not ended
 
 
+LITELLM_SPENT = {"name": "APIError", "data": {"message": "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0",
+                                              "statusCode": 422, "isRetryable": False}}
+OPENAI_SPENT = {"name": "APIError", "data": {"message": "You exceeded your current quota, please check your plan",
+                                             "responseBody": '{"error":{"code":"insufficient_quota"}}'}}
+OPENROUTER_SPENT = {"name": "APIError", "data": {"message": "Insufficient credits. Add more to continue", "statusCode": 402}}
+
+
+@pytest.mark.parametrize("error", [LITELLM_SPENT, OPENAI_SPENT, OPENROUTER_SPENT])
+def test_a_provider_out_of_budget_is_told_apart_from_a_failure(fake, tmp_path, monkeypatch, error):
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": error}]))
+    run_dir = runner.new_run_dir("t")
+    assert runner.run(request(tmp_path), run_dir).status == "refused"
+    log = (run_dir / "live.log").read_text()
+    assert "budget, quota or credits" in log and "do not start another" in log
+    meta = json.loads((run_dir / "meta.json").read_text())
+    assert meta["status"] == "refused" and not meta.get("unmetered")  # nothing ran: nothing counted for today
+
+
+@pytest.mark.parametrize("message", ["maximum context length exceeded", "Rate limit reached, retry in 2s", "model not found"])
+def test_another_provider_error_stays_a_failure(fake, tmp_path, monkeypatch, message):
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    error = {"name": "APIError", "data": {"message": message}}
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": error}]))
+    assert runner.run(request(tmp_path), runner.new_run_dir("t")).status == "error"
+
+
 def test_opencode_does_not_add_claudes_global_rules_by_itself(tmp_path):
     """Only `always_attach` decides whether ~/.claude/CLAUDE.md is sent, and it is then sent once."""
     from stoker.opencode_config import run_env
     env = run_env(load_config(None), Choice(PRO.id, "high", "selector", PRO), "review")
     assert env["OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"] == "1"
+
+
+def test_a_request_echoed_in_an_error_does_not_look_like_a_refusal(fake, tmp_path, monkeypatch):
+    """Validation errors can hold the whole request: only the provider's own message, type and code count."""
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    body = json.dumps({"error": {"message": "invalid field", "type": "invalid_request", "input": "handle insufficient_quota"}})
+    error = {"name": "APIError", "data": {"message": "Invalid request", "statusCode": 422, "responseBody": body}}
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": error}]))
+    assert runner.run(request(tmp_path), runner.new_run_dir("t")).status == "error"
+
+
+def test_a_refusal_is_kept_when_the_runner_hangs_after_it(fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    monkeypatch.setenv("FAKE_OPENCODE_WAIT", "1")
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": LITELLM_SPENT}]))
+    assert runner.run(request(tmp_path, timeout=2), runner.new_run_dir("t")).status == "refused"
+
+
+@pytest.mark.parametrize("ran", [None, ("item.completed", {"type": "command_execution", "command": "ls", "exit_code": 0}),
+                                 ("item.completed", {"type": "reasoning"}), ("item.started", {"type": "command_execution"}),
+                                 ("item.updated", {"type": "todo_list"})])
+def test_a_codex_refusal_counts_only_when_something_ran(tmp_path, monkeypatch, ran):
+    """The events of codex-cli 0.179: a warning item, retries, then the failure."""
+    monkeypatch.setenv("PATH", f"{FAKES}:{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_CODEX_MODE", "scripted")
+    refused = "unexpected status 422 Unprocessable Entity: Budget has been exceeded! Max budget: 10.0, url: http://x.test/v1/responses"
+    monkeypatch.setenv("FAKE_CODEX_EVENTS", json.dumps([
+        {"type": "thread.started", "thread_id": "th"},
+        {"type": "item.completed", "item": {"id": "i0", "type": "error", "message": "Model metadata not found."}},
+        {"type": "turn.started"}, *([{"type": ran[0], "item": {"id": "i1", **ran[1]}}] if ran else []),
+        {"type": "error", "message": f"Reconnecting... 1/5 ({refused})"}, {"type": "error", "message": refused},
+        {"type": "turn.failed", "error": {"message": refused}}]))
+    run_dir = runner.new_run_dir("t")
+    assert runner.run(request(tmp_path, runner="codex", max_tokens=1000), run_dir).status == "refused"
+    assert json.loads((run_dir / "meta.json").read_text()).get("assumed_tokens") == (1000 if ran else None)
+    assert "Responses API" not in (run_dir / "live.log").read_text()
+
+
+def test_a_refusal_is_kept_when_the_record_cannot_be_written(fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_OPENCODE", "scripted")
+    monkeypatch.setenv("FAKE_OPENCODE_EVENTS", json.dumps([{"type": "error", "sessionID": "ses_f", "error": LITELLM_SPENT}]))
+    run_dir = runner.new_run_dir("t")
+    write = runner.fileio.atomic_write
+
+    def full(path, text, durable=False):
+        if '"refused"' in text:
+            raise OSError("no space left on device")
+        write(path, text, durable)
+
+    monkeypatch.setattr(runner.fileio, "atomic_write", full)
+    result = runner.run(request(tmp_path), run_dir)
+    assert result.status == "refused" and not result.recorded  # the reservation stays counted
+
+
+@pytest.mark.parametrize("message", ["You exceeded your current quota. Please retry in 32.5s.",
+                                     "Budget exceeded for requests per minute", "Usage limit reached, try again in 20 seconds"])
+def test_a_limit_that_passes_by_itself_is_not_a_spent_account(message):
+    from stoker.runners.base import account_spent
+    assert not account_spent({"message": message}) and not account_spent(message)
+    assert account_spent("You've hit your usage limit. Try again in 3 days 2 hours.")

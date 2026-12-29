@@ -11,7 +11,7 @@ import os
 import shutil
 from pathlib import Path
 
-from stoker.runners.base import Action, Failure, Started, Text, Tokens, Unmeasured, Update, valid_counts
+from stoker.runners.base import Action, Failure, Started, Text, Tokens, Unmeasured, Update, account_spent, valid_counts
 
 PROVIDER_ID = "stoker"
 SANDBOX = {"review": "read-only", "work": "workspace-write"}
@@ -93,17 +93,20 @@ class Codex:
             cached = usage.get("cached_input_tokens", 0)
             return [Tokens(usage.get("input_tokens", 0) - cached, usage.get("output_tokens", 0), 0, cached)]
         if kind == "error":  # Codex retries after these: only turn.failed ends the run in error
-            return [Action("warning: " + short(event.get("message", event), 200))]
+            return [Action("warning: " + short(event.get("message", event), 200), work=False)]
         if kind == "turn.failed":
             error = event.get("error", event)
             message = error.get("message", error) if isinstance(error, dict) else error
             text = "Codex error: " + short(message, 200)
-            if "responses" in str(message):
+            spent = account_spent(error)
+            if "responses" in str(message) and not spent:
                 text += " (Codex needs a provider that offers the Responses API, /v1/responses)"
-            return [Failure(text)]
+            return [Failure(text, spent)]
+        item = event.get("item", {}) or {}
+        if kind in ("item.started", "item.updated"):
+            return [Action("", work=item.get("type") != "error")]
         if kind != "item.completed":
             return []
-        item = event.get("item", {}) or {}
         kind = item.get("type")
         if kind == "agent_message" and item.get("text"):
             return [Text(item["text"])]
@@ -118,8 +121,8 @@ class Codex:
             changed = ", ".join(str(c.get("path", "?")) for c in item.get("changes", []) or [])
             return [Action(f"edit: {short(changed)}")]
         if kind == "error":
-            return [Action(f"warning: {short(item.get('message', ''))}")]
-        return []
+            return [Action(f"warning: {short(item.get('message', ''))}", work=False)]
+        return [Action("")]  # reasoning, a tool of another kind: nothing to show, but the model worked
 
 
 ADAPTER = Codex()

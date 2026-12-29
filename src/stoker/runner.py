@@ -43,6 +43,10 @@ REVIEW_GIT_ENV = {
     "GIT_CONFIG_KEY_1": "core.hooksPath", "GIT_CONFIG_VALUE_1": "/dev/null",
 }
 
+REFUSED = ("the provider refused, this account's budget, quota or credits are used up. Tell the user, and do not start "
+           "another delegation until they say it is back")
+
+
 class _Stalled(Exception):
     pass
 
@@ -260,6 +264,8 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
     started = time.monotonic()
     proc: subprocess.Popen | None = None
     seen_event = False
+    spent = False  # the provider refused: the account's budget is used up
+    worked = False
     live = events = stderr_log = None
 
     def log(line: str) -> None:
@@ -355,8 +361,11 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                 if isinstance(update, Started):
                     session_id = update.session_id
                 elif isinstance(update, Action):
-                    log(update.line)
+                    if update.line:
+                        log(update.line)
+                    worked = worked or update.work
                 elif isinstance(update, Text) and update.text:
+                    worked = True
                     keep_answer(clean(update.text))
                     log("answer: " + short(update.text, 100))
                 elif isinstance(update, StepStarted):
@@ -379,6 +388,7 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                 elif isinstance(update, Failure):
                     log(update.message)
                     status = "error"
+                    spent = spent or update.spent
         proc.wait()
         drain.join(timeout=5)
         if proc.returncode != 0 and status == "ok":
@@ -412,6 +422,9 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
         signal.signal(signal.SIGALRM, previous_alarm)
         signal.signal(signal.SIGTERM, previous_term)
         _stop(proc)
+        if spent and status in ("error", "timeout"):  # some runners stay open after the refusal
+            status = "refused"
+            log(f"STOPPED: {REFUSED}")
         duration = round(time.monotonic() - started)
         cost = budget.estimate_cost(tokens, req.choice.info)
         try:
@@ -428,7 +441,8 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                 meta["assumed_tokens"] = req.max_tokens
                 meta["assumed_cost"] = budget.worst_case_cost(req.max_tokens, req.choice.info)
                 log("a runner line was too long to read: the profile's max_tokens is counted for today")
-            elif unmeasured or open_steps or (adapter.usage_at_end and seen_event and not metered):
+            elif unmeasured or open_steps or (adapter.usage_at_end and seen_event and not metered
+                                              and (worked or status != "refused")):  # refused at once: nothing ran
                 # A missing measurement can follow valid steps: preserve those and count the worst case too.
                 meta["unmetered"] = True
                 meta["assumed_tokens"] = req.max_tokens
@@ -439,7 +453,7 @@ def run(req: RunRequest, run_dir: Path) -> RunResult:
                                 durable=True)
             recorded = True
         except OSError as exc:
-            status = "error"
+            status = "refused" if status == "refused" else "error"
             log(f"cannot write the report: {exc}")
         cost_text = "unknown" if cost is None else f"{cost:.4f}"
         log(f"delegate finished: {status}, {duration}s, tokens in {tokens['input']} (+{tokens['cache_read']} cache read, "

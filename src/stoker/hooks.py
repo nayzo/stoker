@@ -153,6 +153,12 @@ def statusline_text(data: dict) -> str:
     reachable = provider_reachable(config.provider.base_url)
     if reachable is False:
         delegations += f" {RED}provider unreachable{RESET}"
+    if any(paths.state_dir().glob("refused-*.json")):
+        from stoker.runner import account_identity
+        times = filter(None, (budget.refused_at(account_identity(config, subscription)) for subscription in (False, True)))
+        latest = max(times, default=None)
+        if latest is not None:
+            delegations += f" {RED}provider budget spent ({eco.when(latest)}){RESET}"
     parts.append(delegations)
     return " | ".join(parts)
 

@@ -11,6 +11,7 @@ import contextlib
 import fcntl
 import json
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -101,6 +102,38 @@ def _alive(pid: int) -> bool:
 
 def _entry(pid: int) -> Path:
     return paths.current_dir() / f"{pid}.json"
+
+
+REFUSAL_SHOWN_S = 24 * 3600
+
+
+def refusal_file(account: str) -> Path:
+    """One file per account (a short fingerprint, never the key): two accounts never overwrite each other."""
+    return paths.state_dir() / f"refused-{account.replace(':', '-')}.json"
+
+
+def note_refusal(account: str) -> None:
+    """The provider refused this account for lack of budget: the status line says so until a delegation works."""
+    try:
+        fileio.atomic_write(refusal_file(account), json.dumps({"at": time.time()}))
+    except OSError:
+        pass  # only a display: the run itself already said it
+
+
+def clear_refusal(account: str) -> None:
+    try:
+        refusal_file(account).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def refused_at(account: str) -> float | None:
+    """When the provider refused this account, if that was in the last day."""
+    try:
+        at = float(json.loads(refusal_file(account).read_text())["at"])
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+    return at if 0 <= time.time() - at < REFUSAL_SHOWN_S else None
 
 
 @contextlib.contextmanager

@@ -120,9 +120,9 @@ def test_parse_command_action():
     assert CX.parse({"type": "item.completed", "item": item}) == [Action("shell: git diff [exit 1]")]
 
 
-def test_parse_unknown_is_none_and_reasoning_is_empty():
+def test_parse_unknown_is_none_and_reasoning_shows_nothing():
     assert CX.parse({"type": "mystery"}) is None
-    assert CX.parse({"type": "item.completed", "item": {"type": "reasoning", "text": "..."}}) == []
+    assert CX.parse({"type": "item.completed", "item": {"type": "reasoning", "text": "..."}}) == [Action("")]  # nothing shown, but the model worked
 
 
 def test_turn_failed_is_a_failure():
@@ -178,3 +178,10 @@ def test_no_wire_api_any_more(tmp_path):
 def test_transient_error_is_not_a_failure():
     assert CX.parse({"type": "error", "message": "stream disconnected, retrying"}) == [
         Action("warning: stream disconnected, retrying")]
+
+
+def test_a_used_up_subscription_is_told_apart_from_a_failure():
+    [spent] = CX.parse({"type": "turn.failed", "error": {"message": "You've hit your usage limit. Try again at 6:00 PM."}})
+    [code] = CX.parse({"type": "turn.failed", "error": {"message": "request refused", "code": "usage_limit_reached"}})
+    [other] = CX.parse({"type": "turn.failed", "error": {"message": "stream closed"}})
+    assert spent.spent and code.spent and not other.spent

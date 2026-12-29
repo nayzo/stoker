@@ -173,6 +173,7 @@ Read [security](docs/security.md) before relying on it, and [privacy](docs/priva
 - **`/stoker:setup` not found**: run `/reload-plugins`, or restart Claude Code.
 - **Python too old** (macOS): `brew install python`, or set `STOKER_PYTHON=/path/to/python3`.
 - **Provider unreachable**: VPN, proxy or `base_url`.
+- **Provider budget spent**: raise it, or wait for its reset. The warning goes with the next delegation that works.
 - **Delegation refused**: the message says why. `stoker delegate --dry-run ...` shows what would run.
 - **Internal error**: `STOKER_DEBUG=1` shows the details.
 - **Anything else**: start with `/stoker:doctor`.

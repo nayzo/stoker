@@ -6,7 +6,9 @@ event of the tool's output into updates the loop understands.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -23,6 +25,7 @@ class Started:
 @dataclass(frozen=True)
 class Action:
     line: str
+    work: bool = field(default=True, compare=False)  # False for a notice: nothing ran
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,38 @@ def valid_counts(data: object, keys: tuple[str, ...]) -> bool:
 @dataclass(frozen=True)
 class Failure:
     message: str
+    spent: bool = False  # the provider refuses: the account's budget, quota or credits are used up
+
+
+# LiteLLM (budget_exceeded), OpenAI (insufficient_quota), OpenRouter (credits), Codex on a subscription (usage limit).
+_SPENT = re.compile(r"budget(?: has been |[ _])exceeded|exceeded ?budget|exceeded your current quota"
+                    r"|insufficient[ _](?:quota|credits|balance)|hit your usage limit|usage[ _]limit[ _]reached", re.IGNORECASE)
+
+
+# The same words with a short delay are a rate limit, which passes by itself.
+_PASSING = re.compile(r"per[ _-]?(?:minute|second)|(?:retry|try again) (?:in|after) [\d.]+ ?m?s", re.IGNORECASE)
+
+
+def account_spent(error: object) -> bool:
+    """Whether a provider's error says that the account cannot pay."""
+    words = "\n".join(_provider_words(error))
+    return bool(_SPENT.search(words)) and not _PASSING.search(words)
+
+
+def _provider_words(error: object) -> list[str]:
+    """The provider's own message, type and code: the rest of an error can echo the request."""
+    if isinstance(error, str):
+        try:
+            decoded = json.loads(error)
+        except ValueError:
+            decoded = None
+        return _provider_words(decoded) if isinstance(decoded, dict) else [error]
+    if not isinstance(error, dict):
+        return []
+    words = [error[key] for key in ("message", "type", "code") if isinstance(error.get(key), str)]
+    for key in ("data", "error", "responseBody"):
+        words += _provider_words(error.get(key))
+    return words
 
 
 Update = Started | Action | Text | Tokens | StepStarted | StepFinished | Unmeasured | Failure
