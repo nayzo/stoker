@@ -29,5 +29,12 @@ else
         run "$candidate" "$@"
     done
 fi
+# Exit 2 from a hook blocks Claude Code: the user's prompt, or the end of a response. Say it once, at session start.
+code=2
+case "${1:-} ${2:-}" in
+    "hook session-start") code=1 ;;
+    "hook statusline") ;;
+    "hook "*) exit 0 ;;
+esac
 echo "stoker: needs Python 3.11 or newer on PATH (or set STOKER_PYTHON)" >&2
-exit 2
+exit $code

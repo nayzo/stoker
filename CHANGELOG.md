@@ -10,6 +10,7 @@ The status line counts Claude's running agents, in this session and in all of th
   delegations are told apart the same way: `(1 here, 2 total)`.
 - Four hooks keep that count: `SubagentStart`, `SubagentStop`, `Stop` and `SessionEnd`. They come with the plugin. With
   the package, run `stoker init --hooks` again.
+- Without Python 3.11+ on `PATH`, the plugin no longer blocks your prompts: it says so at session start only.
 
 ## 0.6.2
 
