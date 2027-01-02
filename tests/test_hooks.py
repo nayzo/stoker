@@ -156,6 +156,14 @@ def test_delegations_of_other_sessions_are_told_apart():
     assert _plain(hooks.running_text([older, _run(started=10, model="glm-5")], "s1")) == "glm-5·high (0 here, 2 total)"
 
 
+def test_a_window_keeps_its_own_after_clear(monkeypatch):
+    monkeypatch.setenv("CLAUDE_PID", "41")
+    mine, other = {"session": "old", "claude": 41, "started": 1}, {"session": "s2", "claude": 42, "started": 2}
+    assert _plain(hooks.agents_text([mine], "new")) == "✳ 1 agent"
+    assert _plain(hooks.agents_text([mine, other], "new")) == "✳ 1 here, 2 total"
+    assert _plain(hooks.running_text([{**other, "model": "glm-5"}, {**mine, "model": "gpt-5.2"}], "new")) == "gpt-5.2 (1 here, 2 total)"
+
+
 @pytest.mark.parametrize("session, expected", [("s1", "✳ 1 here, 2 total | ⇄ idle"), (None, "✳ 2 agents | ⇄ idle"),
                                                ("", "✳ 2 agents | ⇄ idle"), (4, "✳ 2 agents | ⇄ idle")])
 def test_the_line_shows_the_agents_before_the_delegations(monkeypatch, session, expected):

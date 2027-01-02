@@ -719,11 +719,12 @@ def test_a_delegation_knows_its_claude_session(setup, monkeypatch, session):
     repo, brief = setup
     if session:
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        monkeypatch.setenv("CLAUDE_PID", "41")
     seen = []
     real = budget.reserve
     monkeypatch.setattr(budget, "reserve", lambda pid, tokens, cost, meta=None: (seen.append(meta), real(pid, tokens, cost, meta)))
     assert cli.main(["delegate", "--mode", "review", "--dir", str(repo), "--brief-file", str(brief)]) == 0
-    assert seen[0].get("session") == session and ("session" in seen[0]) is bool(session)
+    assert (seen[0]["session"], seen[0]["claude"]) == (session, 41 if session else None)
 
 
 def test_a_folder_removed_before_the_admission_is_refused(setup, monkeypatch, capsys):

@@ -447,6 +447,8 @@ def install_hooks(record: dict, statusline: bool = True) -> list[str]:
     for event, name, timeout in HOOK_EVENTS:
         entries = hooks.setdefault(event, [])
         command = hook_command(name)
+        if event not in ("SessionStart", "UserPromptSubmit"):
+            command += " || true"  # an older stoker run with these settings exits 2 on the new names: that blocks Claude
         if not any(is_stoker(h.get("command", "")) for e in entries for h in e.get("hooks", [])):
             entries.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
             changes["added"].append({"event": event, "command": command})
@@ -658,6 +660,7 @@ def uninstall() -> int:
         if settings.get("hooks") == {}:
             del settings["hooks"]
         _write_settings(settings_file, settings)
+    shutil.rmtree(paths.state_dir() / "agents", ignore_errors=True)  # no hook is left to keep it true
     current = str((settings or {}).get("statusLine", {}).get("command", "")) if isinstance(settings, dict) else ""
     _record_file().unlink(missing_ok=True)
     elsewhere = any(paths.state_dir().glob("installed*.json"))  # another Claude folder still runs the launcher

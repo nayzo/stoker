@@ -39,21 +39,63 @@ def test_an_agent_counts_from_its_start_to_its_end():
 def test_nothing_about_the_task_is_kept():
     agents.started(event("a1", cwd="/private/place", prompt="secret plan", transcript_path="/private/t.jsonl"))
     (file,) = (paths.state_dir() / "agents").iterdir()
-    assert file.name == "a1.json" and sorted(json.loads(file.read_text())) == ["pid", "session", "started"]
+    assert file.name == "a1.json" and sorted(json.loads(file.read_text())) == ["claude", "session", "started"]
     assert paths.state_dir().stat().st_mode & 0o077 == 0
 
 
-def test_a_session_end_leaves_the_others():
-    agents.started(event("a1", "s1"))
-    agents.started(event("a2", "s2"))
-    agents.session_ended({"session_id": "s1"})
+@pytest.fixture(params=["windows told apart by process", "by session"])
+def two_windows(request, monkeypatch):
+    """An agent in each of two windows; the events that follow come from the first one."""
+    known = request.param != "by session"  # Claude Code may not give its process number
+    for agent, session, pid in (("a2", "s2", 42), ("a1", "s1", 41)):
+        as_claude(monkeypatch, pid if known else "")
+        agents.started(event(agent, session))
+
+
+def test_a_session_end_leaves_the_others(two_windows):
+    agents.session_ended({"session_id": "s1", "reason": "prompt_input_exit"})
     assert live() == [("s2", "a2")]
 
 
-def test_an_agent_stopped_by_hand_is_dropped_at_the_end_of_the_response():
-    # Claude Code sends no SubagentStop for it: its list of background tasks is then the only sign.
+def as_claude(monkeypatch, pid):
+    monkeypatch.setattr(budget, "_alive", lambda number: True)
+    monkeypatch.setenv("CLAUDE_PID", str(pid))
+
+
+@pytest.mark.parametrize("reason", ["clear", "resume"])
+def test_agents_outlive_a_change_of_session(monkeypatch, reason):
+    # /clear gives the window a new session id while its background agents go on.
+    as_claude(monkeypatch, 41)
     agents.started(event("a1", "s1"))
-    agents.started(event("a2", "s2"))
+    agents.session_ended({"session_id": "s1", "reason": reason})
+    (entry,) = agents.running()
+    assert agents.is_here(entry, "s2")
+    agents.turn_ended({"session_id": "s2", "background_tasks": [task()]})
+    assert live() == [("s1", "a1")]
+    agents.turn_ended({"session_id": "s2", "background_tasks": []})
+    assert live() == []
+
+
+def test_a_session_open_in_two_windows_keeps_their_agents_apart(monkeypatch):
+    as_claude(monkeypatch, 41)
+    agents.started(event("a1", "s1"))
+    as_claude(monkeypatch, 42)
+    agents.turn_ended({"session_id": "s1", "background_tasks": []})
+    agents.session_ended({"session_id": "s1", "reason": "prompt_input_exit"})
+    assert live() == [("s1", "a1")]
+
+
+def test_what_is_here(monkeypatch):
+    as_claude(monkeypatch, 41)
+    assert agents.is_here({"claude": 41, "session": "s1"}, "s2") and agents.is_here({"claude": 41}, None)
+    assert agents.is_here({"claude": 7, "session": "s1"}, "s1")  # a delegation that outlived a crash, session resumed
+    assert not agents.is_here({"claude": 7, "session": "s1"}, "s2") and not agents.is_here({}, None)
+    monkeypatch.delenv("CLAUDE_PID")
+    assert agents.is_here({"claude": 41, "session": "s1"}, "s1") and not agents.is_here({"claude": None}, None)
+
+
+def test_an_agent_stopped_by_hand_is_dropped_at_the_end_of_the_response(two_windows):
+    # Claude Code sends no SubagentStop for it: its list of background tasks is then the only sign.
     agents.turn_ended({"session_id": "s1", "background_tasks": [task(status="killed"), task("shell"), task("monitor")]})
     assert live() == [("s2", "a2")]
 
@@ -102,9 +144,9 @@ def test_a_day_old_agent_no_longer_counts():
     assert live() == [] and not file.exists()
 
 
-@pytest.mark.parametrize("text", ["", "{", "[]", "{}", '{"pid": 1e99, "session": "s", "started": 1}', "\udcff",
-                                  '{"pid": "x", "session": "s", "started": 99999999999}',
-                                  '{"pid": null, "session": 3, "started": 99999999999}'])
+@pytest.mark.parametrize("text", ["", "{", "[]", "{}", '{"claude": 1e99, "session": "s", "started": 99999999999}', "\udcff",
+                                  '{"claude": "x", "session": "s", "started": 99999999999}',
+                                  '{"claude": null, "session": 3, "started": 99999999999}'])
 def test_a_damaged_file_is_dropped(text):
     agents.started(event("a1"))
     bad = paths.state_dir() / "agents" / "bad.json"
@@ -119,7 +161,8 @@ def test_an_odd_agent_id_is_ignored(bad):
     assert live() == [] and not list(paths.state_dir().parent.rglob("*.json"))
 
 
-def test_an_event_without_a_session_changes_nothing():
+def test_an_event_without_a_session_changes_nothing(monkeypatch):
+    monkeypatch.delenv("CLAUDE_PID")
     agents.started({"agent_id": "a1"})
     assert live() == []
     agents.started(event("a1"))

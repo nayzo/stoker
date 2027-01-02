@@ -84,13 +84,13 @@ def _short_model(entry: dict) -> str:
 
 
 def _here(entries: list[dict], session: str | None) -> list[dict]:
-    return [entry for entry in entries if session and entry.get("session") == session]
+    return [entry for entry in entries if agents.is_here(entry, session)]
 
 
 def _count(entries: list[dict], session: str | None) -> str | None:
-    """`1 here, 3 total`, or None when there is nothing to tell apart: all in this session, or session unknown."""
+    """`1 here, 3 total`, or None when there is nothing to tell apart: all in this window, or window unknown."""
     here = len(_here(entries, session))
-    return f"{here} here, {len(entries)} total" if session and here != len(entries) else None
+    return f"{here} here, {len(entries)} total" if (session or agents.claude_pid()) and here != len(entries) else None
 
 
 def agents_text(entries: list[dict], session: str | None) -> str | None:

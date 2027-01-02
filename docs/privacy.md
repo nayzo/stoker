@@ -40,8 +40,9 @@ In `~/.local/state/stoker/` (or `$XDG_STATE_HOME/stoker`), readable by you only:
 
 - each delegation's brief, live log, events and report, until you run `stoker runs --prune DAYS`;
 - its record, kept for costs: title, model, tokens, cost, paths, session id, a short fingerprint of the account;
-- while a Claude agent runs: its id, its session id, Claude Code's process number and the start time. Nothing about what
-  it does;
+- for each running Claude agent: its id, its session id, Claude Code's process number and the start time. Nothing about
+  what it does. It is removed once the agent has ended;
+- for each running delegation: the same numbers of the Claude Code window that started it;
 - the model catalog, the economy mode state, and when a provider last refused an account for lack of budget.
 
 The provider key is masked in everything stoker writes from a run. OpenCode and Codex also keep their own sessions

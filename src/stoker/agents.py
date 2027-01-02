@@ -34,12 +34,20 @@ def _remove(file: Path) -> None:
         file.unlink(missing_ok=True)
 
 
-def _claude_pid() -> int | None:
+def claude_pid() -> int | None:
+    """Claude Code's process number: one per window, the same in its hooks, status line and commands. Unlike the session
+    id, it does not change on /clear. None when Claude Code does not give it."""
     try:
         pid = int(os.environ.get("CLAUDE_PID", ""))
     except ValueError:
         return None
     return pid if pid > 0 else None
+
+
+def is_here(entry: dict, session: str | None) -> bool:
+    """An agent or a delegation of this window, or of its session (resumed in another process)."""
+    claude = claude_pid()
+    return bool(claude and entry.get("claude") == claude) or bool(session and entry.get("session") == session)
 
 
 def running() -> list[dict]:
@@ -48,15 +56,15 @@ def running() -> list[dict]:
     for file in _folder().glob("*.json"):
         try:
             entry = json.loads(file.read_text())
-            pid, session, started_at = entry["pid"], entry["session"], float(entry["started"])
+            claude, session, started_at = entry["claude"], entry["session"], float(entry["started"])
             live = (isinstance(session, str) and time.time() - started_at < MAX_AGE_S
-                    and (pid is None or budget._alive(int(pid))))
+                    and (claude is None or budget._alive(int(claude))))
         except (KeyError, TypeError, ValueError, OverflowError):
             live = False
         except OSError:
             continue  # it has just ended
         if live:
-            entries.append({"agent": file.stem, "session": session, "started": started_at})
+            entries.append({"agent": file.stem, "session": session, "claude": claude, "started": started_at})
         else:
             _remove(file)
     return entries
@@ -70,7 +78,7 @@ def started(data: dict) -> None:
     running()  # without a status line, nothing else removes what is dead
     paths.state_dir().mkdir(mode=0o700, parents=True, exist_ok=True)
     paths.secure_state_dir()
-    fileio.atomic_write(file, json.dumps({"session": session, "pid": _claude_pid(), "started": time.time()}))
+    fileio.atomic_write(file, json.dumps({"session": session, "claude": claude_pid(), "started": time.time()}))
 
 
 def stopped(data: dict) -> None:
@@ -80,19 +88,27 @@ def stopped(data: dict) -> None:
         _remove(file)
 
 
-def session_ended(data: dict) -> None:
-    """SessionEnd."""
+def _drop_all(session: object) -> None:
+    """Every agent of this process, or of the session when a process number is missing."""
+    claude = claude_pid()
     for entry in running():
-        if entry["session"] == data.get("session_id"):
+        known = claude and entry["claude"]
+        if entry["claude"] == claude if known else entry["session"] == session:
             _remove(_folder() / f"{entry['agent']}.json")
 
 
+def session_ended(data: dict) -> None:
+    """SessionEnd. After /clear or /resume, Claude Code goes on and so do its background agents."""
+    if data.get("reason") not in ("clear", "resume"):
+        _drop_all(data.get("session_id"))
+
+
 def turn_ended(data: dict) -> None:
-    """Stop, the end of a response: with no agent left in the background, the session has none at all. While one runs
+    """Stop, the end of a response: with no agent left in the background, the window has none at all. While one runs
     nothing is dropped, since an agent nested in it is not listed. Claude Code versions without the list change nothing."""
     tasks = data.get("background_tasks")
     if not isinstance(tasks, list):
         return
     if not any(isinstance(task, dict) and task.get("status") == "running" and task.get("type") not in NOT_AGENTS
                for task in tasks):
-        session_ended(data)
+        _drop_all(data.get("session_id"))
