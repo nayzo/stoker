@@ -46,7 +46,7 @@ def manifest(name):
 
 
 def test_plugin_version_matches_package():
-    assert manifest("plugin.json")["version"] == stoker.__version__ == "0.6.2"
+    assert manifest("plugin.json")["version"] == stoker.__version__ == "0.7.0"
 
 
 def test_skill_and_review_command_follow_0_5():
