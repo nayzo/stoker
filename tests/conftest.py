@@ -8,6 +8,7 @@ def isolated_home(monkeypatch, tmp_path):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_DISABLE_PROJECT_CONFIG",
-                "CLAUDE_CONFIG_DIR", "CLAUDE_PLUGIN_ROOT", "STOKER_PLUGIN_ROOT", "STOKER_PYTHON"):
+                "CLAUDE_CONFIG_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "STOKER_PLUGIN_ROOT",
+                "STOKER_PYTHON"):
         monkeypatch.delenv(var, raising=False)
     return home

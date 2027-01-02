@@ -344,10 +344,11 @@ def handle(args: argparse.Namespace) -> int:
             warnings = [*base_warnings, *file_warnings, *context_warnings]
             run_dir = runner.new_run_dir(title)
             worst_tokens, worst_cost = budget.worst_case(profile, choice.info)
+            session = os.environ.get("CLAUDE_CODE_SESSION_ID")  # for the status line: this session's delegations
             budget.reserve(os.getpid(), worst_tokens, worst_cost,
                            {"run_dir": str(run_dir), "dir": str(project_dir.resolve()), "mode": args.mode,
                             "profile": profile_name, "model": choice.model, "effort": choice.effort,
-                            "runner": runner_name, "started": time.time()})
+                            "runner": runner_name, "started": time.time(), **({"session": session} if session else {})})
     except (UsageError, ConfigError, SelectionError, ProviderAuthError) as exc:
         _err(str(exc))
         _kept(created)
