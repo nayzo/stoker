@@ -26,8 +26,8 @@ A provider out of budget is recognized, and the docs are easier to read.
 
 A new name, and the fixes of a full audit.
 
-- New name: tandem is now stoker, everywhere (plugin, command, skill, package, folders, variables). Nothing is taken over
-  from an installation of tandem. The notes below use the new name.
+- New name: stoker, everywhere (plugin, command, skill, package, folders, variables). Nothing is taken over from an
+  installation under the previous name. The notes below use the new name.
 - A delegation's final record and its budget reservation are synced to disk, with the folders that hold them: a machine
   crash no longer leaves them empty or missing, with the run's spend counted nowhere.
 - A damaged reservation file is dropped instead of stopping every command.
