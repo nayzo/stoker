@@ -146,8 +146,31 @@ def _launcher_is_ours() -> bool:
         return False
 
 
+def _installed_plugins() -> list:
+    """What Claude Code has installed of stoker: one entry per scope."""
+    try:
+        data = json.loads((claude_dir() / "plugins" / "installed_plugins.json").read_text())
+    except (OSError, ValueError):
+        return []
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    found = [entries for name, entries in plugins.items() if str(name).startswith("stoker@")] if isinstance(plugins, dict) else []
+    return [entry for entries in found if isinstance(entries, list) for entry in entries]
+
+
+def _installed_version(root: Path) -> Path:
+    """The version that replaced `root`, when the plugin was updated after this session started; else `root`."""
+    roots = [Path(entry["installPath"]) for entry in _installed_plugins()
+             if isinstance(entry, dict) and isinstance(entry.get("installPath"), str)]
+    here = root.resolve()
+    if here in (path.resolve() for path in roots):
+        return root
+    return next((path for path in roots if path.resolve().parent == here.parent and (path / "bin" / "stoker").is_file()), root)
+
+
 def _write_launcher(root: Path) -> bool:
-    """Point the launcher at this plugin version; True when it changed."""
+    """Point the launcher at this plugin version, or the one that replaced it: a window left open since before an update
+    must not bring the old status line back in every window. True when it changed."""
+    root = _installed_version(root)
     launcher = launcher_path()
     content = LAUNCHER.format(target=shlex.quote(str(root / "bin" / "stoker")))
     if not _launcher_is_ours():
@@ -410,12 +433,23 @@ def plugin_installed() -> bool:
     """Running as the plugin, or the plugin is installed in Claude Code."""
     if plugin_root() is not None:
         return True
-    try:
-        data = json.loads((claude_dir() / "plugins" / "installed_plugins.json").read_text())
-    except (OSError, ValueError):
-        return False
-    plugins = data.get("plugins") if isinstance(data, dict) else None
-    return isinstance(plugins, dict) and any(str(k).startswith("stoker@") for k in plugins)
+    return bool(_installed_plugins())
+
+
+def _hook_entries() -> dict:
+    _, settings, _ = _load_settings()
+    hooks = (settings or {}).get("hooks")
+    return hooks if isinstance(hooks, dict) else {}
+
+
+def missing_hooks() -> list[str]:
+    """Events of this version that `stoker init --hooks`, run by an older one, did not install. Nothing when it installed
+    no hook."""
+    if not (_record().get("hooks") or {}).get("added"):
+        return []
+    hooks = _hook_entries()
+    return [event for event, _, _ in HOOK_EVENTS
+            if not any(is_stoker(h.get("command", "")) for e in hooks.get(event, []) for h in e.get("hooks", []))]
 
 
 def init_leftovers() -> list[str]:
@@ -425,8 +459,7 @@ def init_leftovers() -> list[str]:
     link = record.get("skill_link")
     if link and _is_stoker_skill(Path(link), record):
         found.append(f"skill link {link}")
-    _, settings, _ = _load_settings()
-    hooks = (settings or {}).get("hooks") if isinstance((settings or {}).get("hooks"), dict) else {}
+    hooks = _hook_entries()
     for added in (record.get("hooks") or {}).get("added", []):
         if any(h.get("command") == added["command"] for e in hooks.get(added["event"], []) for h in e.get("hooks", [])):
             found.append(f"{added['event']} hook")

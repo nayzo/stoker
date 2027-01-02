@@ -270,6 +270,53 @@ def test_a_plugin_update_only_retargets_the_launcher(isolated_home, plugin, tmp_
     assert str(newer / "bin/stoker") in install.launcher_path().read_text()
 
 
+def _version(plugin, version):
+    root = plugin.parent / version
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    (root / "bin" / "stoker").write_text("#!/bin/sh\n")
+    return root
+
+
+def _installed(home, *roots):
+    path = Path(home) / ".claude/plugins/installed_plugins.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"plugins": {"stoker@stoker": [{"scope": "user", "installPath": str(r)} for r in roots]}}))
+    return path
+
+
+def _target(root):
+    """What the launcher runs once a session of that version has started, cleared or compacted its conversation."""
+    install.refresh_statusline(root)
+    return next(line for line in install.launcher_path().read_text().splitlines() if line.startswith("target="))
+
+
+def test_a_window_open_since_before_an_update_does_not_bring_the_old_line_back(isolated_home, plugin):
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline"}})
+    newer = _version(plugin, "0.3.1")
+    _installed(isolated_home, plugin)
+    assert "0.3.0/bin/stoker" in _target(plugin)
+    _installed(isolated_home, newer)
+    assert "0.3.1/bin/stoker" in _target(newer)
+    assert "0.3.1/bin/stoker" in _target(plugin)
+    _installed(isolated_home, plugin)  # a version put back on purpose
+    assert "0.3.0/bin/stoker" in _target(newer)
+
+
+def test_the_launcher_follows_the_session_when_no_other_version_replaces_it(isolated_home, plugin, tmp_path):
+    write_settings(isolated_home, {"statusLine": {"type": "command", "command": "'/old/bin/stoker' hook statusline"}})
+    newer = _version(plugin, "0.3.1")
+    _installed(isolated_home, newer, plugin)  # one version for the user, another for a project
+    assert "0.3.0/bin/stoker" in _target(plugin)
+    checkout = _version(tmp_path / "src" / "x", "checkout")  # claude --plugin-dir
+    assert "checkout/bin/stoker" in _target(checkout)
+    _installed(isolated_home, plugin.parent / "0.4.0")  # its folder is not there
+    assert "0.3.0/bin/stoker" in _target(plugin)
+    path = _installed(isolated_home)
+    for text in ("", "[]", '{"plugins": []}', '{"plugins": {"stoker@stoker": [3, {"installPath": 4}]}}', '{"plugins": {"stoker@stoker": 1}}'):
+        path.write_text(text)
+        assert "0.3.1/bin/stoker" in _target(newer) and "0.3.0/bin/stoker" in _target(plugin)
+
+
 def test_the_launcher_runs_the_plugin_then_the_user_line_once_the_plugin_is_gone(isolated_home, plugin):
     import subprocess
     stoker = plugin / "bin" / "stoker"
