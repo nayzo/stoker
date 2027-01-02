@@ -232,13 +232,13 @@ The plugin and the package read the same files. `stoker doctor` says which one r
 skill or the hooks.
 
 Claude Code keeps each version of a plugin in its own folder, so the status line runs through a launcher at a fixed
-path, `~/.local/state/stoker/bin/stoker`. Each session start points it at the plugin version of that session, without
-touching `settings.json`. Once the plugin is removed, the launcher runs your own status line.
+path, `~/.local/state/stoker/bin/stoker`. Each session start points it at the installed version, without touching
+`settings.json`. Once the plugin is removed, the launcher runs your own status line.
 
 Its count of Claude's agents comes from hooks. `here` is the window you look at, and stays right after `/clear`. Claude
 Code sends no event for an agent you stop by hand: the count is corrected at the end of a response, once no other agent
-runs in the background. Agents started before stoker was installed or updated are not counted, and a delegation started
-outside Claude Code counts in the total only.
+runs in the background. Agents started before stoker was installed or updated are not counted. While a delegation started
+outside Claude Code runs, only the total is shown.
 
 ## Files
 

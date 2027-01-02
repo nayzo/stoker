@@ -70,7 +70,7 @@ stoker init --hooks
 stoker doctor
 ```
 
-Update with `uv tool upgrade stoker`. Remove with `stoker uninstall`, then `uv tool uninstall stoker`.
+Update with `uv tool upgrade stoker`, then `stoker init --hooks` to add the hooks of the new version. Remove with `stoker uninstall`, then `uv tool uninstall stoker`.
 
 
 Don't use both for Claude: with the plugin, skip `stoker init --hooks`.

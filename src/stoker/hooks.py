@@ -88,9 +88,11 @@ def _here(entries: list[dict], session: str | None) -> list[dict]:
 
 
 def _count(entries: list[dict], session: str | None) -> str | None:
-    """`1 here, 3 total`, or None when there is nothing to tell apart: all in this window, or window unknown."""
+    """`1 here, 3 total`, or None when there is nothing to tell apart: all in this window, or not known for each of them
+    (a delegation started in a terminal, an old Claude Code)."""
     here = len(_here(entries, session))
-    return f"{here} here, {len(entries)} total" if (session or agents.claude_pid()) and here != len(entries) else None
+    known = (session or agents.claude_pid()) and all(entry.get("session") or entry.get("claude") for entry in entries)
+    return f"{here} here, {len(entries)} total" if known and here != len(entries) else None
 
 
 def agents_text(entries: list[dict], session: str | None) -> str | None:

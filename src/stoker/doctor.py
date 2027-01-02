@@ -95,7 +95,10 @@ def install_check() -> int:
     if leftovers:
         print(f"  WARNING installed twice: the plugin and `stoker init` ({', '.join(leftovers)}). "
               "Run `stoker uninstall` (outside the plugin) then `/stoker:setup` for the status line")
-    return 1 if leftovers else 0
+    missing = [] if plugin else install.missing_hooks()
+    if missing:
+        print(f"  WARNING hooks missing: {', '.join(missing)}. Run `stoker init --hooks` to add them")
+    return 1 if leftovers or missing else 0
 
 
 MIN_GIT = (2, 31)

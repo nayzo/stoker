@@ -2,6 +2,13 @@
 
 Release notes with details: https://github.com/nayzo/stoker/releases
 
+## 0.7.1
+
+- A Claude Code window left open since before an update no longer brings the old status line back in every window.
+- The status line says `here` only when it knows who started each delegation. It shows the total alone otherwise, instead
+  of `0 here`.
+- `stoker doctor` says when hooks of a newer version are missing. That concerns the package: the plugin always has them.
+
 ## 0.7.0
 
 The status line counts Claude's running agents, in this session and in all of them.

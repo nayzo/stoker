@@ -203,3 +203,26 @@ def test_config_show_lists_new_settings(capsys):
     assert cli.main(["config", "show"]) == 0
     out = capsys.readouterr().out
     assert "delegation.mode = 'proactive'" in out and "worktree.create = 'git'" in out
+
+
+def test_doctor_says_when_hooks_of_a_newer_version_are_missing(offline, capsys, isolated_home):
+    from stoker import install
+    settings = isolated_home / ".claude/settings.json"
+    assert doctor.install_check() == 0  # installed without hooks: nothing to say
+    record = {}
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text("{}")
+    install.install_hooks(record)
+    install._save_record(record)
+    assert doctor.install_check() == 0
+    data = json.loads(settings.read_text())
+    for event in ("SubagentStart", "Stop"):
+        del data["hooks"][event]
+    settings.write_text(json.dumps(data))
+    assert "hooks missing" not in capsys.readouterr().out
+    assert doctor.install_check() == 1
+    out = capsys.readouterr().out
+    assert "hooks missing: SubagentStart, Stop." in out and "stoker init --hooks" in out
+    _plugin_installed(isolated_home)
+    doctor.install_check()
+    assert "hooks missing" not in capsys.readouterr().out

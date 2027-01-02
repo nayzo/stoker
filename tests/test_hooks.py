@@ -153,7 +153,14 @@ def test_delegations_of_other_sessions_are_told_apart():
     here, older = _run("s1", "gpt-5.2-pro", 200), _run("s2", started=50)
     assert _plain(hooks.running_text([here], "s1")) == "gpt-5.2-pro·high (1)"
     assert _plain(hooks.running_text([older, here], "s1")) == "gpt-5.2-pro·high (1 here, 2 total)"  # this session's first
-    assert _plain(hooks.running_text([older, _run(started=10, model="glm-5")], "s1")) == "glm-5·high (0 here, 2 total)"
+    assert _plain(hooks.running_text([older, _run("s3", "glm-5", 10)], "s1")) == "glm-5·high (0 here, 2 total)"
+
+
+def test_without_knowing_who_started_it_only_the_total_is_shown():
+    # Started in a terminal, or by a Claude Code too old to say: it may well be from this window.
+    unknown = {**_run(started=10), "session": None, "claude": None}
+    assert _plain(hooks.running_text([unknown], "s1")) == "gpt-5.2·high (1)"
+    assert _plain(hooks.running_text([_run("s1"), _run(started=10)], "s1")) == "gpt-5.2·high (2)"
 
 
 def test_a_window_keeps_its_own_after_clear(monkeypatch):
