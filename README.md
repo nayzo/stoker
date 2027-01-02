@@ -98,11 +98,13 @@ Say "without stoker" to keep a request in Claude.
 You keep working meanwhile: a review reads a temporary worktree of your commit, and work runs in a new worktree, which
 `stoker worktree clean` removes once merged.
 
-The status line shows Claude's quota, economy mode, running delegations and today's spend:
+The status line shows Claude's quota, economy mode, Claude's running agents, running delegations and today's spend:
 
 ```text
-5h 42% (reset 12:24) | 7d 18% | eco auto | ⇄ gpt-6.2-sol·high (2), 4 today, $0.42/10.00 today
+5h 42% (reset 12:24) | 7d 18% | eco auto | ✳ 2 agents | ⇄ gpt-6.2-sol·high (1), 4 today, $0.42/10.00 today
 ```
+
+When other Claude Code sessions run some too, it tells them apart: `✳ 1 here, 3 total`, `(1 here, 2 total)`.
 
 **The `stoker` command.** In Claude Code, type `! stoker --help`, or ask Claude to run it. To have it in your terminal
 too, link it into a folder of your `PATH`, once setup is done:

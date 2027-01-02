@@ -6,8 +6,10 @@ is swallowed and prints at most one short line.
 - session-start: one systemMessage for the user about the delegation and economy modes; in proactive mode, a standing
   instruction added to Claude's context.
 - prompt-submit: one line for Claude, only while the economy mode is active and delegation is not off.
+- agent-start, agent-stop, turn-end, session-end: keep the list of Claude's running agents, for the status line.
 
-Both read the hook's JSON for its `cwd`, so a project overlay that lowers the delegation mode applies.
+session-start and prompt-submit read the hook's JSON for its `cwd`, so a project overlay that lowers the delegation mode
+applies.
 """
 
 from __future__ import annotations
@@ -19,10 +21,11 @@ import subprocess
 import sys
 import time
 import urllib.parse
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from stoker import budget, eco, paths
+from stoker import agents, budget, eco, paths
 from stoker.config import Config, load_config, user_config_file
 
 GREEN, YELLOW, RED, DIM, RESET = "\033[32m", "\033[33m", "\033[31m", "\033[2m", "\033[0m"
@@ -80,17 +83,36 @@ def _short_model(entry: dict) -> str:
     return model.rsplit("/", 1)[-1] or model
 
 
-def running_text(entries: list[dict]) -> str:
-    """`idle`, or the longest-running delegation as model·effort, then (N) for how many run in all."""
+def _here(entries: list[dict], session: str | None) -> list[dict]:
+    return [entry for entry in entries if agents.is_here(entry, session)]
+
+
+def _count(entries: list[dict], session: str | None) -> str | None:
+    """`1 here, 3 total`, or None when there is nothing to tell apart: all in this window, or window unknown."""
+    here = len(_here(entries, session))
+    return f"{here} here, {len(entries)} total" if (session or agents.claude_pid()) and here != len(entries) else None
+
+
+def agents_text(entries: list[dict], session: str | None) -> str | None:
+    """Claude's running agents, None without any: `✳ 2 agents`, or `✳ 1 here, 3 total` when other sessions have some."""
+    if not entries:
+        return None
+    count = _count(entries, session) or f"{len(entries)} agent{'s' if len(entries) > 1 else ''}"
+    return f"✳ {GREEN}{count}{RESET}"
+
+
+def running_text(entries: list[dict], session: str | None = None) -> str:
+    """`idle`, or the longest-running delegation (of this session first) as model·effort, then how many run: (N), or
+    (N here, N total) when other sessions have some."""
     if not entries:
         return "idle"
-    first = min(entries, key=lambda e: float(e.get("started") or 0))
+    first = min(_here(entries, session) or entries, key=lambda e: float(e.get("started") or 0))
     text = _short_model(first)
     effort = first.get("effort")
     if effort:
         text += f"·{effort}"
     text = f"{YELLOW if effort in SLOW_EFFORTS else GREEN}{text}{RESET}"
-    return f"{text} ({len(entries)})"
+    return f"{text} ({_count(entries, session) or len(entries)})"
 
 
 BUDGET_WARN = 0.8  # share of a daily budget from which the status line turns yellow
@@ -145,7 +167,11 @@ def statusline_text(data: dict) -> str:
         parts.append(f"{DIM}eco off until {eco.when(state.until)}{RESET}")
     else:
         parts.append(f"{DIM}eco auto{RESET}")
-    delegations = f"⇄ {running_text(budget.running())}"  # the whole line is stoker's: the arrow marks delegations
+    session = data.get("session_id") if isinstance(data.get("session_id"), str) else None
+    claude = agents_text(agents.running(), session)
+    if claude:
+        parts.append(claude)
+    delegations = f"⇄ {running_text(budget.running(), session)}"  # the whole line is stoker's: the arrow marks delegations
     delegations += f", {_runs_today()} today"
     spend = spend_text(config)
     if spend:
@@ -264,5 +290,20 @@ def prompt_submit() -> int:
     return 0
 
 
+def _agent_event(record: Callable[[dict], None]) -> int:
+    """Silent whatever happens: Claude Code may show what a hook prints, or give it to Claude."""
+    try:
+        data = json.loads(sys.stdin.read())
+        if isinstance(data, dict):
+            record(data)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
 HOOKS = {"statusline": statusline, "session-start": lambda argv: session_start(),
-         "prompt-submit": lambda argv: prompt_submit()}
+         "prompt-submit": lambda argv: prompt_submit(),
+         "agent-start": lambda argv: _agent_event(agents.started),
+         "agent-stop": lambda argv: _agent_event(agents.stopped),
+         "turn-end": lambda argv: _agent_event(agents.turn_ended),
+         "session-end": lambda argv: _agent_event(agents.session_ended)}

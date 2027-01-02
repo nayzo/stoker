@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import subprocess
 
 import pytest
@@ -116,3 +117,93 @@ def test_broken_project_config_injects_nothing(tmp_path, monkeypatch, capsys):
     hooks.session_start()
     assert "hookSpecificOutput" not in capsys.readouterr().out
     assert run_prompt(monkeypatch, capsys, payload) == ""
+
+
+# --- running agents and delegations ---------------------------------------------------------------------------------
+
+def _plain(text):
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
+def _run(session=None, model="gpt-5.2", started=100):
+    return {"model": model, "effort": "high", "started": started, **({"session": session} if session else {})}
+
+
+def _agents(*sessions):
+    return [{"agent": f"a{i}", "session": session, "started": i} for i, session in enumerate(sessions)]
+
+
+def test_agents_of_this_session_alone_need_no_split():
+    assert hooks.agents_text([], "s1") is None
+    assert _plain(hooks.agents_text(_agents("s1"), "s1")) == "✳ 1 agent"
+    assert _plain(hooks.agents_text(_agents("s1", "s1"), "s1")) == "✳ 2 agents"
+
+
+def test_agents_of_other_sessions_are_told_apart():
+    assert _plain(hooks.agents_text(_agents("s1", "s2", "s3"), "s1")) == "✳ 1 here, 3 total"
+    assert _plain(hooks.agents_text(_agents("s2"), "s1")) == "✳ 0 here, 1 total"
+
+
+def test_an_unknown_session_shows_the_total_only():
+    assert _plain(hooks.agents_text(_agents("s2", "s3"), None)) == "✳ 2 agents"
+    assert _plain(hooks.running_text([_run("s2")], None)) == "gpt-5.2·high (1)"
+
+
+def test_delegations_of_other_sessions_are_told_apart():
+    here, older = _run("s1", "gpt-5.2-pro", 200), _run("s2", started=50)
+    assert _plain(hooks.running_text([here], "s1")) == "gpt-5.2-pro·high (1)"
+    assert _plain(hooks.running_text([older, here], "s1")) == "gpt-5.2-pro·high (1 here, 2 total)"  # this session's first
+    assert _plain(hooks.running_text([older, _run(started=10, model="glm-5")], "s1")) == "glm-5·high (0 here, 2 total)"
+
+
+def test_a_window_keeps_its_own_after_clear(monkeypatch):
+    monkeypatch.setenv("CLAUDE_PID", "41")
+    mine, other = {"session": "old", "claude": 41, "started": 1}, {"session": "s2", "claude": 42, "started": 2}
+    assert _plain(hooks.agents_text([mine], "new")) == "✳ 1 agent"
+    assert _plain(hooks.agents_text([mine, other], "new")) == "✳ 1 here, 2 total"
+    assert _plain(hooks.running_text([{**other, "model": "glm-5"}, {**mine, "model": "gpt-5.2"}], "new")) == "gpt-5.2 (1 here, 2 total)"
+
+
+@pytest.mark.parametrize("session, expected", [("s1", "✳ 1 here, 2 total | ⇄ idle"), (None, "✳ 2 agents | ⇄ idle"),
+                                               ("", "✳ 2 agents | ⇄ idle"), (4, "✳ 2 agents | ⇄ idle")])
+def test_the_line_shows_the_agents_before_the_delegations(monkeypatch, session, expected):
+    monkeypatch.setattr(hooks, "provider_reachable", lambda url: None)
+    assert "✳" not in hooks.statusline_text({"session_id": "s1"})
+    for name, owner in (("a1", "s1"), ("a2", "s2")):
+        feed(monkeypatch, "agent-start", {"agent_id": name, "session_id": owner})
+    assert expected in _plain(hooks.statusline_text({} if session is None else {"session_id": session}))
+
+
+def feed(monkeypatch, name, payload):
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload if isinstance(payload, str) else json.dumps(payload)))
+    return hooks.HOOKS[name]([])
+
+
+AGENT_HOOKS = ("agent-start", "agent-stop", "turn-end", "session-end")
+
+
+def test_each_agent_hook_does_its_part(monkeypatch, capsys):
+    from stoker import agents
+    agent = {"agent_id": "a1", "session_id": "s1"}
+    for ending in ({"name": "agent-stop", **agent}, {"name": "turn-end", "session_id": "s1", "background_tasks": []},
+                   {"name": "session-end", "session_id": "s1"}):
+        feed(monkeypatch, "agent-start", agent)
+        assert len(agents.running()) == 1
+        feed(monkeypatch, ending.pop("name"), ending)
+        assert agents.running() == []
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("name", AGENT_HOOKS)
+@pytest.mark.parametrize("payload", ["", "not json", "[]", "null", '{"agent_id": 3}'])
+def test_agent_hooks_are_silent_on_any_input(monkeypatch, capsys, name, payload):
+    assert feed(monkeypatch, name, payload) == 0
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("name", AGENT_HOOKS)
+def test_agent_hooks_survive_a_state_folder_that_cannot_be_written(monkeypatch, capsys, name, tmp_path):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "file"))
+    assert feed(monkeypatch, name, {"agent_id": "a1", "session_id": "s1", "background_tasks": []}) == 0
+    assert capsys.readouterr() == ("", "")

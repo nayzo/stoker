@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from stoker import budget, paths, runner, worktrees
+from stoker import agents, budget, paths, runner, worktrees
 from stoker import config as config_module
 from stoker.http import HttpError
 from stoker.catalog import ProviderAuthError, ProviderRefused, ProviderUnreachable, cached_catalog, load_catalog
@@ -347,7 +347,9 @@ def handle(args: argparse.Namespace) -> int:
             budget.reserve(os.getpid(), worst_tokens, worst_cost,
                            {"run_dir": str(run_dir), "dir": str(project_dir.resolve()), "mode": args.mode,
                             "profile": profile_name, "model": choice.model, "effort": choice.effort,
-                            "runner": runner_name, "started": time.time()})
+                            "runner": runner_name, "started": time.time(),
+                            # for the status line: the window that started it
+                            "session": os.environ.get("CLAUDE_CODE_SESSION_ID"), "claude": agents.claude_pid()})
     except (UsageError, ConfigError, SelectionError, ProviderAuthError) as exc:
         _err(str(exc))
         _kept(created)

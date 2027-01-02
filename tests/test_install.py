@@ -94,6 +94,27 @@ def test_two_families_still_fill_every_profile():
     assert {n: p["family"] for n, p in profiles.items()} == {"explore": "lite", "code": "lite", "review": "pro", "critical": "pro"}
 
 
+def test_init_hooks_completes_an_older_install_and_uninstall_removes_all(provider, isolated_home):
+    run_init("--hooks")
+    events = [event for event, _, _ in install.HOOK_EVENTS]
+    data = settings_data(isolated_home)
+    assert list(data["hooks"]) == events
+    kept = {"hooks": [{"type": "command", "command": "their-hook"}]}
+    data["hooks"] = {"Stop": [kept], **{event: data["hooks"][event] for event in events[:2]}}  # as stoker 0.6 left it
+    write_settings(isolated_home, data)
+    run_init("--hooks")
+    data = settings_data(isolated_home)
+    assert sorted(data["hooks"]) == sorted(events) and data["hooks"]["Stop"][0] == kept
+    assert [len(data["hooks"][event]) for event in events] == [2 if event == "Stop" else 1 for event in events]
+    # Exit 2 from a hook blocks Claude Code: that is what an older stoker answers to a hook name it does not know.
+    assert all(data["hooks"][event][-1]["hooks"][0]["command"].endswith(f"stoker hook {name} || true")
+               for event, name, _ in install.HOOK_EVENTS[2:])
+    (paths.state_dir() / "agents").mkdir(parents=True)
+    (paths.state_dir() / "agents" / "a1.json").write_text("{}")
+    install.uninstall()
+    assert settings_data(isolated_home)["hooks"] == {"Stop": [kept]} and not (paths.state_dir() / "agents").exists()
+
+
 def test_uninstall_keeps_relinked_skill_and_survives_removed_hooks(provider, isolated_home):
     run_init("--hooks")
     link = Path(isolated_home) / ".claude/skills/stoker"

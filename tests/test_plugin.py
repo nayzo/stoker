@@ -46,7 +46,7 @@ def manifest(name):
 
 
 def test_plugin_version_matches_package():
-    assert manifest("plugin.json")["version"] == stoker.__version__ == "0.6.2"
+    assert manifest("plugin.json")["version"] == stoker.__version__ == "0.7.0"
 
 
 def test_skill_and_review_command_follow_0_5():
@@ -74,7 +74,19 @@ def test_hooks_call_bin_stoker_quoted():
     assert hook_commands() == {
         "SessionStart": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook session-start'],
         "UserPromptSubmit": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook prompt-submit'],
+        "SubagentStart": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook agent-start'],
+        "SubagentStop": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook agent-stop'],
+        "Stop": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook turn-end'],
+        "SessionEnd": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook session-end'],
     }
+
+
+def test_the_package_installs_the_same_hooks_as_the_plugin():
+    from stoker import hooks as code, install
+    plugin = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+    assert [(event, h["command"].split()[-1], h["timeout"]) for event, entries in plugin.items()
+            for e in entries for h in e["hooks"]] == list(install.HOOK_EVENTS)
+    assert set(install.HOOK_NAMES) == set(code.HOOKS)
 
 
 def test_hooks_run_from_a_path_with_spaces(tmp_path):
@@ -88,6 +100,18 @@ def test_hooks_run_from_a_path_with_spaces(tmp_path):
                       env={"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path / "cfg"),
                            "XDG_STATE_HOME": str(tmp_path / "state")})
             assert out.returncode == 0, out.stderr
+
+
+def test_without_python_a_hook_never_blocks_claude(tmp_path):
+    # Exit 2 would refuse every prompt, and keep Claude from ending a response.
+    def wrapper(*args):
+        return run([str(WRAPPER), *args], input="{}", env={"STOKER_PYTHON": str(tmp_path / "none")})
+    for commands in hook_commands().values():
+        name = commands[0].split()[-1]
+        out = wrapper("hook", name)
+        assert out.returncode == (1 if name == "session-start" else 0), name  # 1 shows the message, once per session
+        assert ("needs Python" in out.stderr) is (name == "session-start"), name
+    assert wrapper("doctor").returncode == 2 and wrapper("hook", "statusline").returncode == 2
 
 
 def test_commands_never_interactive():
