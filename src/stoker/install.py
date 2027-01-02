@@ -1,7 +1,7 @@
 """`stoker init` and `stoker uninstall`.
 
 init writes the user config (only when absent, unless --force), links the Claude skill and, with --hooks, registers
-the status line and two hooks in `~/.claude/settings.json` after a backup. Everything it changes outside the config is
+the status line and the hooks in `~/.claude/settings.json` after a backup. Everything it changes outside the config is
 recorded in `<state dir>/installed.json`, so uninstall removes exactly that and nothing else.
 """
 
@@ -34,7 +34,12 @@ PRESET_DEFAULTS = {
 }
 PROFILE_ORDER = ("explore", "code", "review", "critical")
 TAG = "stoker hook"
-HOOK_NAMES = ("statusline", "session-start", "prompt-submit")
+# (event, hook name, timeout in seconds), the same as the plugin's hooks/hooks.json. Short timeouts: a stuck hook (a held
+# lock, a slow disk) never delays the session for long.
+HOOK_EVENTS = (("SessionStart", "session-start", 10), ("UserPromptSubmit", "prompt-submit", 5),
+               ("SubagentStart", "agent-start", 5), ("SubagentStop", "agent-stop", 5),
+               ("Stop", "turn-end", 5), ("SessionEnd", "session-end", 5))
+HOOK_NAMES = ("statusline", *(name for _, name, _ in HOOK_EVENTS))
 
 
 def _words(command: str) -> list[str]:
@@ -414,7 +419,7 @@ def plugin_installed() -> bool:
 
 
 def init_leftovers() -> list[str]:
-    """What `stoker init` installed that the plugin now provides: the skill link and the two hooks."""
+    """What `stoker init` installed that the plugin now provides: the skill link and the hooks."""
     record = _record()
     found = []
     link = record.get("skill_link")
@@ -428,12 +433,9 @@ def init_leftovers() -> list[str]:
     return found
 
 
-HOOK_TIMEOUTS = {"SessionStart": 10, "UserPromptSubmit": 5}  # same values as the plugin's hooks/hooks.json
-
-
 @_transaction
 def install_hooks(record: dict, statusline: bool = True) -> list[str]:
-    """The status line (unless statusline=False) and the two economy hooks; never in plugin mode (the plugin has them)."""
+    """The status line (unless statusline=False) and the hooks; never in plugin mode (the plugin has them)."""
     settings_file, settings, messages = _load_settings()
     if settings is None:
         return messages
@@ -442,9 +444,7 @@ def install_hooks(record: dict, statusline: bool = True) -> list[str]:
     if statusline:
         messages += _set_statusline(settings, record)
     hooks = settings.setdefault("hooks", {})
-    # Short timeouts (seconds): a stuck hook (a held lock, a slow disk) never delays the session for long.
-    for event, name, timeout in (("SessionStart", "session-start", HOOK_TIMEOUTS["SessionStart"]),
-                                 ("UserPromptSubmit", "prompt-submit", HOOK_TIMEOUTS["UserPromptSubmit"])):
+    for event, name, timeout in HOOK_EVENTS:
         entries = hooks.setdefault(event, [])
         command = hook_command(name)
         if not any(is_stoker(h.get("command", "")) for e in entries for h in e.get("hooks", [])):

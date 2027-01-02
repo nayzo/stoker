@@ -80,7 +80,8 @@ def _eco(args: argparse.Namespace) -> int:
 
 
 def _hook_configure(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("name", choices=("statusline", "session-start", "prompt-submit"))
+    from stoker.hooks import HOOKS
+    parser.add_argument("name", choices=tuple(HOOKS))
     parser.add_argument("rest", nargs=argparse.REMAINDER)
 
 
@@ -133,7 +134,7 @@ def _init_configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--unreachable-hint", help="shown when the provider cannot be reached, e.g. 'Is your VPN on?'")
     parser.add_argument("--review-family", help="model family for the review profile")
     parser.add_argument("--language", default="en", help="language of the delegates' reports (default en)")
-    parser.add_argument("--hooks", action="store_true", help="also install the status line and economy hooks")
+    parser.add_argument("--hooks", action="store_true", help="also install the status line and the hooks")
     parser.add_argument("--statusline", action="store_true", help="install only the status line (what the plugin cannot)")
     parser.add_argument("--force", action="store_true", help="rewrite an existing config")
     parser.add_argument("--yes", action="store_true", help="non-interactive: take the flags and defaults")

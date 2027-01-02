@@ -74,7 +74,19 @@ def test_hooks_call_bin_stoker_quoted():
     assert hook_commands() == {
         "SessionStart": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook session-start'],
         "UserPromptSubmit": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook prompt-submit'],
+        "SubagentStart": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook agent-start'],
+        "SubagentStop": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook agent-stop'],
+        "Stop": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook turn-end'],
+        "SessionEnd": ['"${CLAUDE_PLUGIN_ROOT}/bin/stoker" hook session-end'],
     }
+
+
+def test_the_package_installs_the_same_hooks_as_the_plugin():
+    from stoker import hooks as code, install
+    plugin = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+    assert [(event, h["command"].split()[-1], h["timeout"]) for event, entries in plugin.items()
+            for e in entries for h in e["hooks"]] == list(install.HOOK_EVENTS)
+    assert set(install.HOOK_NAMES) == set(code.HOOKS)
 
 
 def test_hooks_run_from_a_path_with_spaces(tmp_path):
